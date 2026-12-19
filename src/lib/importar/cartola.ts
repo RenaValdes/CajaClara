@@ -1,15 +1,17 @@
 /**
- * Lector de cartolas bancarias en CSV.
+ * Lector de cartolas bancarias (CSV o Excel ya convertido a filas).
  *
  * Acepta lo que suelen exportar los bancos chilenos:
- * - separador `;` o `,` (se detecta solo)
+ * - filas de título antes de la tabla (se busca la fila de encabezados)
  * - fechas `DD/MM/AAAA`, `DD-MM-AAAA` o `AAAA-MM-DD`
  * - montos con punto de miles (`1.234.567`), signo `-` o paréntesis, y `$`
  * - una columna `monto` con signo, o dos columnas `cargo` y `abono`
+ * - una columna `saldo` opcional: se usa el último saldo como saldo de la cuenta
  *
  * Devuelve montos en CLP enteros: positivo = entra plata, negativo = sale.
- * No usa nada de Node ni de Next, para poder probarlo solo.
  */
+
+import { buscarEncabezado, leerCsv, leerFecha, leerMonto } from "./comunes.ts";
 
 export type FilaCartola = {
   fecha: string; // AAAA-MM-DD
@@ -19,150 +21,72 @@ export type FilaCartola = {
 };
 
 export type ResultadoCartola =
-  | { ok: true; filas: FilaCartola[] }
+  | { ok: true; filas: FilaCartola[]; saldoFinal: { fecha: string; saldo: number } | null }
   | { ok: false; error: string };
 
 export const MAX_FILAS = 5000;
 
 const ALIAS: Record<string, string[]> = {
-  fecha: ["fecha", "fecha movimiento", "fecha operacion", "fecha contable"],
-  descripcion: ["descripcion", "glosa", "detalle", "descripcion movimiento", "concepto"],
-  nro_documento: ["nro documento", "n documento", "numero documento", "documento", "n doc", "nro doc"],
+  fecha: ["fecha", "fecha movimiento", "fecha operacion", "fecha contable", "fecha transaccion"],
+  descripcion: ["descripcion", "glosa", "detalle", "descripcion movimiento", "concepto", "movimiento"],
+  nro_documento: ["nro documento", "n documento", "numero documento", "documento", "n doc", "nro doc", "n operacion"],
   monto: ["monto", "importe"],
-  cargo: ["cargo", "cargos", "cargo clp", "egreso", "debe", "giros"],
-  abono: ["abono", "abonos", "abono clp", "ingreso", "haber", "depositos"],
+  cargo: ["cargo", "cargos", "cargo clp", "egreso", "debe", "giros", "cargos clp"],
+  abono: ["abono", "abonos", "abono clp", "ingreso", "haber", "depositos", "abonos clp"],
+  saldo: ["saldo", "saldo disponible", "saldo contable", "saldo clp"],
 };
 
-/** "Nº Documento" → "n documento" */
-function normalizarEncabezado(texto: string): string {
-  return texto
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[º°]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-/** Separa una línea CSV respetando comillas dobles. */
-function separarLinea(linea: string, sep: string): string[] {
-  const campos: string[] = [];
-  let actual = "";
-  let enComillas = false;
-  for (let i = 0; i < linea.length; i++) {
-    const c = linea[i];
-    if (enComillas) {
-      if (c === '"' && linea[i + 1] === '"') {
-        actual += '"';
-        i++;
-      } else if (c === '"') {
-        enComillas = false;
-      } else {
-        actual += c;
-      }
-    } else if (c === '"') {
-      enComillas = true;
-    } else if (c === sep) {
-      campos.push(actual.trim());
-      actual = "";
-    } else {
-      actual += c;
-    }
-  }
-  campos.push(actual.trim());
-  return campos;
-}
-
-/** "15/03/2026" → "2026-03-15". null si no es una fecha válida. */
-export function leerFecha(texto: string): string | null {
-  const t = texto.trim();
-  let a: number, m: number, d: number;
-  let r = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(t);
-  if (r) {
-    [d, m, a] = [Number(r[1]), Number(r[2]), Number(r[3])];
-  } else if ((r = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) {
-    [a, m, d] = [Number(r[1]), Number(r[2]), Number(r[3])];
-  } else {
-    return null;
-  }
-  const fecha = new Date(Date.UTC(a, m - 1, d));
-  if (fecha.getUTCFullYear() !== a || fecha.getUTCMonth() !== m - 1 || fecha.getUTCDate() !== d) {
-    return null;
-  }
-  return `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-
-/**
- * "$1.234.567" → 1234567 ; "-5.000" → -5000 ; "(5.000)" → -5000 ; "" → 0.
- * null si no es un monto entero en pesos (el CLP no tiene decimales).
- */
-export function leerMonto(texto: string): number | null {
-  let t = texto.trim().replace(/\$|\s/g, "");
-  if (t === "" || t === "-") return 0;
-  let negativo = false;
-  if (/^\(.*\)$/.test(t)) {
-    negativo = true;
-    t = t.slice(1, -1);
-  }
-  if (t.startsWith("-")) {
-    negativo = !negativo;
-    t = t.slice(1);
-  }
-  // Puntos de miles: 1.234.567 (o sin separador). Se acepta ",00" final sin decimales reales.
-  t = t.replace(/,0+$/, "");
-  if (!/^\d{1,3}(\.\d{3})*$|^\d+$/.test(t)) return null;
-  const n = Number(t.replace(/\./g, ""));
-  if (!Number.isSafeInteger(n)) return null;
-  return negativo ? -n : n;
-}
-
 export function leerCartola(contenido: string): ResultadoCartola {
-  const lineas = contenido
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== "");
+  return leerCartolaFilas(leerCsv(contenido));
+}
 
-  if (lineas.length < 2) {
-    return { ok: false, error: "El archivo está vacío o solo trae encabezados." };
+export function leerCartolaFilas(tabla: string[][]): ResultadoCartola {
+  const enc = buscarEncabezado(tabla, ALIAS, [
+    ["fecha", "descripcion", "monto"],
+    ["fecha", "descripcion", "cargo", "abono"],
+  ]);
+  if (!enc) {
+    return {
+      ok: false,
+      error: "No encontré las columnas Fecha, Descripción y Cargo/Abono (o Monto).",
+    };
   }
-  if (lineas.length - 1 > MAX_FILAS) {
+
+  const datos = tabla.slice(enc.fila + 1);
+  if (datos.length === 0) return { ok: false, error: "El archivo solo trae encabezados." };
+  if (datos.length > MAX_FILAS) {
     return {
       ok: false,
       error: `El archivo trae más de ${MAX_FILAS.toLocaleString("es-CL")} líneas. Divídelo en partes más chicas.`,
     };
   }
 
-  const primera = lineas[0];
-  const sep = (primera.match(/;/g)?.length ?? 0) >= (primera.match(/,/g)?.length ?? 0) ? ";" : ",";
-  const encabezados = separarLinea(primera, sep).map(normalizarEncabezado);
-
-  const columna = (campo: string) => encabezados.findIndex((h) => ALIAS[campo].includes(h));
-  const iFecha = columna("fecha");
-  const iDesc = columna("descripcion");
-  const iDoc = columna("nro_documento");
-  const iMonto = columna("monto");
-  const iCargo = columna("cargo");
-  const iAbono = columna("abono");
-
-  if (iFecha < 0 || iDesc < 0) {
-    return { ok: false, error: "No encontré las columnas Fecha y Descripción en la primera línea." };
-  }
-  if (iMonto < 0 && (iCargo < 0 || iAbono < 0)) {
-    return {
-      ok: false,
-      error: "Necesito una columna Monto, o dos columnas Cargo y Abono.",
-    };
-  }
+  const iFecha = enc.columna("fecha");
+  const iDesc = enc.columna("descripcion");
+  const iDoc = enc.columna("nro_documento");
+  const iMonto = enc.columna("monto");
+  const iCargo = enc.columna("cargo");
+  const iAbono = enc.columna("abono");
+  const iSaldo = enc.columna("saldo");
 
   const filas: FilaCartola[] = [];
-  for (let n = 1; n < lineas.length; n++) {
-    const campos = separarLinea(lineas[n], sep);
-    const nLinea = n + 1;
+  const saldos: { fecha: string; saldo: number; orden: number }[] = [];
+  const fechas: string[] = [];
 
-    const fecha = leerFecha(campos[iFecha] ?? "");
+  for (let n = 0; n < datos.length; n++) {
+    const campos = datos[n];
+    const nLinea = enc.fila + n + 2;
+    if (campos.every((c) => String(c ?? "").trim() === "")) continue;
+
+    const textoFecha = String(campos[iFecha] ?? "").trim();
+    const fecha = leerFecha(textoFecha);
     if (!fecha) {
-      return { ok: false, error: `Línea ${nLinea}: la fecha "${campos[iFecha] ?? ""}" no es válida.` };
+      // Fila de totales o pie de página al final de la tabla: se ignora.
+      if (!/\d/.test(textoFecha) || /total/i.test(campos.join(" "))) continue;
+      return { ok: false, error: `Línea ${nLinea}: la fecha "${textoFecha}" no es válida.` };
     }
+
+    fechas.push(fecha);
 
     let monto: number | null;
     if (iMonto >= 0) {
@@ -175,12 +99,18 @@ export function leerCartola(contenido: string): ResultadoCartola {
     if (monto === null) {
       return { ok: false, error: `Línea ${nLinea}: el monto no es un número entero en pesos.` };
     }
-    if (monto === 0) continue; // líneas informativas sin movimiento
+
+    if (iSaldo >= 0 && String(campos[iSaldo] ?? "").trim() !== "") {
+      const saldo = leerMonto(campos[iSaldo]);
+      if (saldo !== null) saldos.push({ fecha, saldo, orden: n });
+    }
+
+    if (monto === 0) continue; // líneas informativas (saldo inicial, etc.)
 
     filas.push({
       fecha,
-      descripcion: (campos[iDesc] ?? "").replace(/\s+/g, " ").trim(),
-      nro_documento: iDoc >= 0 && campos[iDoc] ? campos[iDoc] : null,
+      descripcion: String(campos[iDesc] ?? "").replace(/\s+/g, " ").trim(),
+      nro_documento: iDoc >= 0 && String(campos[iDoc] ?? "").trim() ? String(campos[iDoc]).trim() : null,
       monto,
     });
   }
@@ -188,5 +118,22 @@ export function leerCartola(contenido: string): ResultadoCartola {
   if (filas.length === 0) {
     return { ok: false, error: "El archivo no trae movimientos con monto." };
   }
-  return { ok: true, filas };
+
+  return { ok: true, filas, saldoFinal: saldoFinal(saldos, fechas) };
+}
+
+/**
+ * El saldo de la fecha más reciente. Si hay varias líneas ese día, la última
+ * según el orden del archivo (o la primera si el banco ordena de nuevo a antiguo).
+ */
+function saldoFinal(
+  saldos: { fecha: string; saldo: number; orden: number }[],
+  fechas: string[],
+): { fecha: string; saldo: number } | null {
+  if (saldos.length === 0) return null;
+  const descendente = fechas[0] > fechas[fechas.length - 1];
+  const max = saldos.reduce((m, s) => (s.fecha > m ? s.fecha : m), saldos[0].fecha);
+  const delDia = saldos.filter((s) => s.fecha === max);
+  const elegido = descendente ? delDia[0] : delDia[delDia.length - 1];
+  return { fecha: elegido.fecha, saldo: elegido.saldo };
 }

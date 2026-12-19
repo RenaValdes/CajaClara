@@ -1,193 +1,227 @@
+import { ChevronRight, GitCompare, HandCoins, Landmark, Receipt, TrendingUp, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { Cifra } from "@/components/cifra";
+import { Cargando, Encabezado } from "@/components/encabezado";
+import { GraficoFlujo } from "@/components/grafico-flujo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatearCLP } from "@/lib/dinero";
+import {
+  documentosPendientes,
+  empresaOError,
+  proyeccion,
+  TRAMOS,
+  totalesPorTramo,
+} from "@/lib/datos";
+import { formatearCLP, formatearCLPCorto } from "@/lib/dinero";
+import { fechaMedia, hoyChile, sumarDias } from "@/lib/fechas";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Resumen · CajaClara" };
+export const metadata: Metadata = { title: "Inicio · CajaClara" };
 
-const PERIODOS = {
-  todo: { etiqueta: "Todo", dias: null },
-  "30": { etiqueta: "Últimos 30 días", dias: 30 },
-  "90": { etiqueta: "Últimos 90 días", dias: 90 },
-} as const;
-type Periodo = keyof typeof PERIODOS;
-
-const fechaCorta = new Intl.DateTimeFormat("es-CL", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-const mostrarFecha = (iso: string) => fechaCorta.format(new Date(`${iso}T00:00:00Z`));
-
-/** Fecha de hoy en Chile, en formato AAAA-MM-DD, menos n días. */
-function haceDias(n: number): string {
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
-  const d = new Date(`${hoy}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
-}
-
-export default function ResumenPage({ params, searchParams }: PageProps<"/empresas/[id]">) {
+export default function InicioEmpresaPage({ params }: PageProps<"/empresas/[id]">) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
-      <Suspense fallback={<p className="text-muted-foreground text-sm">Cargando…</p>}>
-        <Resumen params={params} searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <Suspense fallback={<Cargando />}>
+      <Panel params={params} />
+    </Suspense>
   );
 }
 
-async function Resumen({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+async function Panel({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const sp = await searchParams;
-  const periodo: Periodo = typeof sp.periodo === "string" && sp.periodo in PERIODOS
-    ? (sp.periodo as Periodo)
-    : "todo";
-  const dias = PERIODOS[periodo].dias;
-  const desde = dias === null ? null : haceDias(dias);
-
+  const empresa = await empresaOError(id);
   const supabase = await createClient();
-  const { data: empresa } = await supabase
-    .from("empresas")
-    .select("id, nombre")
-    .eq("id", id)
-    .maybeSingle();
-  if (!empresa) notFound();
 
-  let ultimos = supabase
-    .from("movimientos_bancarios")
-    .select("id, fecha, descripcion, monto")
-    .eq("empresa_id", id)
-    .order("fecha", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(10);
-  if (desde) ultimos = ultimos.gte("fecha", desde);
-
-  const [{ data: filas, error }, { data: movimientos }] = await Promise.all([
-    supabase.rpc("resumen_movimientos", { p_empresa_id: id, p_desde: desde }),
-    ultimos,
+  const [docs, p, sugeridas, mes] = await Promise.all([
+    documentosPendientes(id),
+    proyeccion(id),
+    supabase
+      .from("conciliaciones")
+      .select("id", { count: "exact", head: true })
+      .eq("empresa_id", id)
+      .eq("estado", "sugerida"),
+    supabase.rpc("resumen_movimientos", { p_empresa_id: id, p_desde: sumarDias(hoyChile(), -29) }),
   ]);
-  if (error) throw new Error("No pudimos calcular el resumen.");
-  const r = filas?.[0] ?? { ingresos: 0, gastos: 0, neto: 0, movimientos: 0 };
+
+  const cobrar = totalesPorTramo(docs.filter((d) => d.direccion === "venta"));
+  const pagar = totalesPorTramo(docs.filter((d) => d.direccion === "compra"));
+  const r = p.resultado;
+  const nSugeridas = sugeridas.count ?? 0;
+  const ultimos30 = mes.data?.[0] ?? { ingresos: 0, gastos: 0, neto: 0, movimientos: 0 };
+  const base = `/empresas/${id}`;
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link href="/inicio" className="text-muted-foreground text-sm hover:underline">
-            ← Tus empresas
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">{empresa.nombre}</h1>
+      <Encabezado
+        titulo={empresa.nombre}
+        bajada={`Así está tu caja hoy, ${fechaMedia(p.hoy)}.`}
+      />
+
+      {(r.primeraSemanaNegativa !== null || !p.tieneSaldo || nSugeridas > 0) && (
+        <div className="flex flex-col gap-2">
+          {r.primeraSemanaNegativa !== null && (
+            <Aviso tono="peligro" href={`${base}/flujo`}>
+              Según la proyección, la caja queda en negativo en la semana {r.primeraSemanaNegativa} (desde el{" "}
+              {fechaMedia(r.semanas[r.primeraSemanaNegativa - 1].inicio)}). Revisa el flujo a 90 días.
+            </Aviso>
+          )}
+          {!p.tieneSaldo && (
+            <Aviso tono="aviso" href={`${base}/flujo`}>
+              Aún no hay un saldo bancario informado: el flujo parte desde $0. Ingrésalo en Flujo 90 días o
+              importa una cartola con columna Saldo.
+            </Aviso>
+          )}
+          {nSugeridas > 0 && (
+            <Aviso tono="info" href={`${base}/conciliacion`}>
+              Hay {nSugeridas} {nSugeridas === 1 ? "pago sugerido" : "pagos sugeridos"} esperando tu
+              confirmación en Conciliación.
+            </Aviso>
+          )}
         </div>
-        <Button asChild>
-          <Link href={`/empresas/${id}/importar`}>Importar cartola</Link>
-        </Button>
-      </header>
-
-      <nav className="flex gap-2" aria-label="Período">
-        {(Object.keys(PERIODOS) as Periodo[]).map((p) => (
-          <Button key={p} asChild size="sm" variant={p === periodo ? "default" : "outline"}>
-            <Link href={p === "todo" ? `/empresas/${id}` : `/empresas/${id}?periodo=${p}`}>
-              {PERIODOS[p].etiqueta}
-            </Link>
-          </Button>
-        ))}
-      </nav>
-
-      {Number(r.movimientos) === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Todavía no hay movimientos en este período</CardTitle>
-            <CardDescription>
-              Importa una cartola del banco para ver cuánto entró y cuánto salió.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Cifra titulo="Ingresos" monto={Number(r.ingresos)} detalle="Abonos en la cuenta" />
-            <Cifra titulo="Gastos" monto={Number(r.gastos)} detalle="Cargos en la cuenta" />
-            <Cifra
-              titulo="Neto"
-              monto={Number(r.neto)}
-              detalle={Number(r.neto) >= 0 ? "Entró más de lo que salió" : "Salió más de lo que entró"}
-              destacado
-            />
-          </div>
-          <p className="text-muted-foreground text-sm">
-            {Number(r.movimientos)} movimientos de la cartola, del{" "}
-            {mostrarFecha(r.primera_fecha)} al {mostrarFecha(r.ultima_fecha)}. Es lo que pasó por
-            la cuenta: no incluye facturas por cobrar ni por pagar.
-          </p>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Últimos movimientos</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="divide-y text-sm">
-                {(movimientos ?? []).map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-4 py-2">
-                    <span className="text-muted-foreground w-24 shrink-0">{mostrarFecha(m.fecha)}</span>
-                    <span className="flex-1 truncate">{m.descripcion}</span>
-                    <span
-                      className={cn(
-                        "font-mono tabular-nums",
-                        m.monto < 0 ? "text-destructive" : "text-emerald-700 dark:text-emerald-400",
-                      )}
-                    >
-                      {formatearCLP(m.monto)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        </>
       )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra titulo="Te deben" monto={cobrar.total} icono={<HandCoins className="size-4" />}>
+          <Link href={`${base}/cobrar`} className="hover:underline">
+            {formatearCLP(cobrar.vencido)} vencido
+          </Link>
+        </Cifra>
+        <Cifra titulo="Debes" monto={pagar.total} icono={<Receipt className="size-4" />}>
+          <Link href={`${base}/pagar`} className="hover:underline">
+            {formatearCLP(pagar.vencido)} vencido
+          </Link>
+        </Cifra>
+        <Cifra
+          titulo="Saldo en banco hoy"
+          monto={p.tieneSaldo ? r.saldoInicial : null}
+          icono={<Landmark className="size-4" />}
+          detalle={
+            p.tieneSaldo
+              ? `${p.cuentas.length} ${p.cuentas.length === 1 ? "cuenta" : "cuentas"}`
+              : "Sin saldo informado"
+          }
+        />
+        <Cifra
+          titulo="Caja en 90 días (estimada)"
+          monto={r.saldoFinal}
+          tono={r.saldoFinal < 0 ? "negativo" : "positivo"}
+          icono={<TrendingUp className="size-4" />}
+          detalle={`Punto más bajo: ${formatearCLPCorto(r.saldoMinimo.monto)}${
+            r.saldoMinimo.semana > 0 ? ` (semana ${r.saldoMinimo.semana})` : " (hoy)"
+          }`}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>Flujo de caja proyectado</CardTitle>
+            <CardDescription>Saldo estimado al cierre de cada semana, próximos 90 días.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <GraficoFlujo semanas={r.semanas} saldoInicial={r.saldoInicial} compacto />
+            <Button asChild variant="link" className="px-0">
+              <Link href={`${base}/flujo`}>
+                Ver detalle y supuestos <ChevronRight />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Antigüedad de lo que te deben</CardTitle>
+            <CardDescription>Saldo pendiente de facturas de venta, por días de atraso.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {TRAMOS.map((t, i) => {
+              const v = cobrar.porTramo[t.id];
+              const pct = cobrar.total > 0 ? (v.monto / cobrar.total) * 100 : 0;
+              return (
+                <Link key={t.id} href={`${base}/cobrar?tramo=${t.id}`} className="group block">
+                  <div className="flex justify-between text-sm">
+                    <span className="group-hover:underline">{t.etiqueta}</span>
+                    <span className="font-mono tabular-nums">{formatearCLP(v.monto)}</span>
+                  </div>
+                  <div className="bg-muted mt-1 h-2 overflow-hidden rounded-full">
+                    <div
+                      className={cn("h-full rounded-full", COLOR_TRAMO[i])}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </Link>
+              );
+            })}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Movimientos del banco, últimos 30 días</CardTitle>
+          <CardDescription>Lo que efectivamente entró y salió de tus cuentas.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <Dato titulo="Ingresos" valor={Number(ultimos30.ingresos)} className="text-emerald-700 dark:text-emerald-400" />
+          <Dato titulo="Gastos" valor={Number(ultimos30.gastos)} className="text-destructive" />
+          <Dato
+            titulo="Neto"
+            valor={Number(ultimos30.neto)}
+            className={Number(ultimos30.neto) < 0 ? "text-destructive" : ""}
+          />
+        </CardContent>
+      </Card>
+
+      <Card className="bg-muted/30">
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-sm">
+            <GitCompare className="text-muted-foreground size-5" />
+            Para que esto esté al día, importa la cartola y el RCV del mes y confirma los pagos sugeridos.
+          </div>
+          <Button asChild>
+            <Link href={`${base}/importar`}>Importar archivos</Link>
+          </Button>
+        </CardContent>
+      </Card>
     </>
   );
 }
 
-function Cifra({
-  titulo,
-  monto,
-  detalle,
-  destacado = false,
+const COLOR_TRAMO = ["bg-emerald-500", "bg-amber-400", "bg-orange-500", "bg-red-600"];
+
+function Dato({ titulo, valor, className }: { titulo: string; valor: number; className?: string }) {
+  return (
+    <div>
+      <div className="text-muted-foreground text-sm">{titulo}</div>
+      <div className={cn("font-mono text-xl font-semibold tabular-nums", className)}>{formatearCLP(valor)}</div>
+    </div>
+  );
+}
+
+function Aviso({
+  tono,
+  href,
+  children,
 }: {
-  titulo: string;
-  monto: number;
-  detalle: string;
-  destacado?: boolean;
+  tono: "peligro" | "aviso" | "info";
+  href: string;
+  children: React.ReactNode;
 }) {
   return (
-    <Card className={cn("gap-2", destacado && "border-primary")}>
-      <CardHeader>
-        <CardDescription>{titulo}</CardDescription>
-        <CardTitle
-          className={cn(
-            "font-mono text-2xl tabular-nums",
-            destacado && monto < 0 && "text-destructive",
-          )}
-        >
-          {formatearCLP(monto)}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="text-muted-foreground text-xs">{detalle}</CardContent>
-    </Card>
+    <Link
+      href={href}
+      className={cn(
+        "flex items-start gap-3 rounded-lg border px-4 py-3 text-sm transition-colors",
+        tono === "peligro" && "border-red-200 bg-red-50 text-red-900 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-200",
+        tono === "aviso" && "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
+        tono === "info" && "border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200",
+      )}
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+      <span>{children}</span>
+    </Link>
   );
 }

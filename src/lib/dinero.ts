@@ -16,3 +16,14 @@ export function formatearCLP(monto: number | bigint): string {
   }
   return formato.format(monto);
 }
+
+/** Versión corta para gráficos y tarjetas: 12345678 → "$12,3 M" ; 850000 → "$850 mil". */
+export function formatearCLPCorto(monto: number): string {
+  const signo = monto < 0 ? "-" : "";
+  const a = Math.abs(monto);
+  if (a >= 1_000_000) {
+    return `${signo}$${(a / 1_000_000).toLocaleString("es-CL", { maximumFractionDigits: 1 })} M`;
+  }
+  if (a >= 1_000) return `${signo}$${Math.round(a / 1_000).toLocaleString("es-CL")} mil`;
+  return `${signo}$${a.toLocaleString("es-CL")}`;
+}

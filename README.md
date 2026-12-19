@@ -3,9 +3,23 @@
 Centralizador financiero para pymes chilenas: cuánto te deben, cuánto debes y
 cuánta plata vas a tener en 90 días, en una sola pantalla.
 
-> **Estado: versión 0.** Hay login, base de datos con seguridad por empresa, un
-> importador de cartolas en CSV y un resumen de ingresos, gastos y neto. Las reglas del
-> proyecto están en [CLAUDE.md](CLAUDE.md) y el contexto en [CONTEXTO.md](CONTEXTO.md).
+> **Estado: versión 1.** Login, base de datos con seguridad por empresa, y las tres
+> piezas de la v1: importar archivos (RCV del SII y cartola en CSV o Excel), quién te
+> debe y a quién debes por antigüedad con conciliación contra la cartola, y flujo de
+> caja a 90 días con sus supuestos a la vista. Las reglas del proyecto están en
+> [CLAUDE.md](CLAUDE.md) y el contexto en [CONTEXTO.md](CONTEXTO.md).
+
+## Qué hay en la app
+
+| Pantalla | Qué muestra |
+| --- | --- |
+| **Inicio** | Te deben, debes, saldo en banco hoy y caja en 90 días; alertas (descalce, pagos por confirmar, falta saldo), gráfico del flujo y antigüedad. |
+| **Por cobrar** | Facturas de venta pendientes por tramo (al día, 1–30, 31–60, más de 60), resumen por cliente y plazo de pago editable. |
+| **Por pagar** | Lo mismo para facturas de compra y proveedores. |
+| **Conciliación** | "Buscar pagos" cruza la cartola con las facturas (monto exacto, folio, RUT, nombre y fecha) y propone pares; tú confirmas o rechazas. También se puede conciliar a mano y deshacer. |
+| **Flujo 90 días** | Saldo semana a semana (13 semanas): saldo de hoy + cobros esperados − pagos a proveedores − gastos fijos. Muestra siempre los supuestos. Aquí se ingresa el saldo del banco si la cartola no lo trae. |
+| **Gastos fijos** | Sueldos, arriendo, impuestos y otros, con frecuencia (mensual, quincenal, semanal, anual o única). |
+| **Importar** | Cartola (CSV o .xlsx) y Registro de Compras y Ventas del SII (CSV), con archivos de ejemplo e historial. |
 
 ## Stack
 
@@ -39,7 +53,7 @@ Todos los comandos se corren en una terminal, dentro de la carpeta del repo.
    - **Publishable key**: empieza con `sb_publishable_`. Si solo ves la clave
      **anon** (pestaña *Legacy API keys*), también sirve.
 
-> Nunca copies la **secret key** ni la **service_role** en la app. La v0 no las usa.
+> Nunca copies la **secret key** ni la **service_role** en la app. La app no las usa.
 
 ### 3. Subir el esquema de la base de datos
 
@@ -101,16 +115,27 @@ Abre [http://localhost:3000](http://localhost:3000), presiona **Entrar** y usa
 En **Authentication → URL Configuration**, pon `http://localhost:3000` como
 *Site URL* y agrega `http://localhost:3000/auth/confirm` en *Redirect URLs*.
 
-### 8. Importar una cartola
+### 8. Probar la demo completa
 
-1. En *Tus empresas*, entra a la empresa y presiona **Importar cartola**.
-2. Escribe el banco y el número de cuenta, y elige el CSV. Para probar, usa
-   [`public/ejemplos/cartola-ejemplo.csv`](public/ejemplos/cartola-ejemplo.csv)
-   (datos inventados; también se descarga desde la misma pantalla).
-3. Vuelve al resumen: verás ingresos, gastos y neto, con filtro por período.
+1. Entra a la empresa y ve a **Importar**.
+2. Sube el RCV de ventas y el de compras de ejemplo
+   ([`rcv-ventas-ejemplo.csv`](public/ejemplos/rcv-ventas-ejemplo.csv),
+   [`rcv-compras-ejemplo.csv`](public/ejemplos/rcv-compras-ejemplo.csv)).
+3. Sube la cartola de ejemplo ([CSV](public/ejemplos/cartola-ejemplo.csv) o
+   [Excel](public/ejemplos/cartola-ejemplo.xlsx)). Su columna *Saldo* fija el saldo
+   de la cuenta.
+4. Ve a **Conciliación** y presiona **Buscar pagos**: aparecen los pagos que calzan
+   con facturas. Confírmalos y mira cómo bajan *Por cobrar* y *Por pagar*.
+5. Revisa **Flujo 90 días** e **Inicio**.
 
-Si subes el mismo archivo dos veces, o una cartola que se traslapa con otra, los
-movimientos repetidos no se duplican.
+Todos los ejemplos son inventados (se regeneran con `npm run ejemplos`) y también se
+descargan desde la pantalla Importar. Subir el mismo archivo dos veces, o archivos que
+se traslapan, no duplica nada.
+
+**Formatos que acepta:** el RCV es el CSV que descarga el SII (separado por `;`,
+detecta solo si es de ventas o de compras). La cartola necesita columnas de fecha,
+descripción y monto (o cargo y abono); el saldo y el Nº de documento son opcionales
+pero ayudan.
 
 ### Cuando llegue un cambio a la base de datos
 
@@ -151,7 +176,8 @@ empezar: `npx supabase db reset`.
 | `npm run build` | Compila para producción |
 | `npm run lint` | Revisa el código con ESLint |
 | `npm run typecheck` | Revisa los tipos de TypeScript |
-| `npm test` | Prueba el lector de cartolas CSV |
+| `npm test` | Prueba los lectores de RCV y cartola, el flujo y la conciliación |
+| `npm run ejemplos` | Regenera los archivos de ejemplo de `public/ejemplos/` |
 | `npm run db:probar` | Prueba migraciones, seed y seguridad en un Postgres en memoria (sin Docker) |
 
 ## Estructura
@@ -162,12 +188,16 @@ src/
   app/login/             entrar y crear cuenta (correo + contraseña)
   app/auth/confirm/      enlace del correo de confirmación
   app/(app)/inicio/      tus empresas
-  app/(app)/empresas/    resumen de una empresa e importar cartola
-  lib/importar/          lector de cartolas CSV
+  app/(app)/empresas/[id]/  inicio, cobrar, pagar, conciliacion, flujo, gastos, importar
+  acciones/              server actions (importar, conciliar, gastos, saldos, plazos)
+  components/            navegación, gráfico del flujo, tablas por antigüedad, shadcn/ui
+  lib/importar/          lectores de RCV y cartola (CSV y Excel)
+  lib/flujo.ts           proyección a 90 días y sus supuestos
+  lib/conciliacion.ts    sugerencias de pago (movimiento ↔ factura)
+  lib/datos.ts           consultas a Supabase usadas por las pantallas
   lib/supabase/          clientes de Supabase (navegador, servidor, proxy)
   lib/dinero.ts          formatear pesos chilenos
-public/ejemplos/         cartola de ejemplo (datos inventados)
-  components/ui/         componentes shadcn/ui
+public/ejemplos/         RCV y cartolas de ejemplo (datos inventados)
 supabase/
   migrations/            esquema SQL versionado
   seed.sql               datos inventados (solo local)
@@ -199,6 +229,9 @@ Reglas que cumple la base:
   (`huella_movimiento()`); archivos únicos por hash.
 - **Vencimiento:** si el documento no lo trae, es emisión + plazo de la contraparte.
   La vista `documentos_con_saldo` calcula saldo pendiente y tramo de antigüedad.
+- **Saldo de la cuenta:** se guarda el último saldo conocido con su fecha (de la
+  columna Saldo de la cartola o ingresado a mano); la vista `saldos_cuentas` le suma
+  los movimientos posteriores.
 
 Para cambiar el esquema, crea una migración nueva (`npx supabase migration new nombre`);
 no edites una que ya se aplicó en producción.

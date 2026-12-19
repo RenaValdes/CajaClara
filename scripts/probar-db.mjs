@@ -333,5 +333,73 @@ await prueba("el resumen de otro usuario no ve la empresa demo", () =>
   }),
 );
 
+console.log("\nv1: RCV, saldos y conciliación");
+
+const rcv = [
+  { tipo_dte: 33, folio: 9001, rut: "77111222-6", razon_social: "Minimarket Don Lucho Ltda",
+    fecha_emision: "2020-12-01", monto_exento: 0, monto_neto: 100000, monto_iva: 19000, monto_total: 119000 },
+  { tipo_dte: 33, folio: 9002, rut: "76555444-3", razon_social: "Cliente Nuevo SpA",
+    fecha_emision: "2020-12-02", monto_exento: 0, monto_neto: 200000, monto_iva: 38000, monto_total: 238000 },
+];
+const importarRcv = (sha, filas, dir = "venta") => uno(
+  `select importar_rcv($1, $2, 'rcv.csv', $3, $4::jsonb) r`,
+  [EMPRESA_DEMO, dir, sha, JSON.stringify(filas)],
+).then((x) => x.r);
+
+await prueba("importa el RCV y crea solo las contrapartes que faltan", () =>
+  comoUsuario(DEMO, async () => {
+    const r = await importarRcv("e".repeat(64), rcv);
+    igual(r.filas_nuevas, 2, "documentos nuevos");
+    igual(r.contrapartes_nuevas, 1, "contrapartes nuevas");
+    const c = await uno(`select es_cliente, plazo_pago_dias from contrapartes where rut = '76555444-3'`);
+    igual(c.es_cliente, true, "marcada como cliente");
+  }),
+);
+
+await prueba("reimportar el RCV (mismo archivo u otro con los mismos folios) no duplica", () =>
+  comoUsuario(DEMO, async () => {
+    await importarRcv("e".repeat(64), rcv);
+    igual((await importarRcv("e".repeat(64), rcv)).archivo_repetido, true, "mismo archivo");
+    igual((await importarRcv("f".repeat(64), rcv)).filas_nuevas, 0, "otro archivo, mismos folios");
+  }),
+);
+
+await prueba("el mismo folio y RUT puede existir como venta y como compra", () =>
+  comoUsuario(DEMO, async () => {
+    igual((await importarRcv("1".repeat(64), rcv, "compra")).filas_nuevas, 2, "compras");
+  }),
+);
+
+await prueba("el saldo de hoy suma los movimientos posteriores al saldo informado", () =>
+  comoUsuario(DEMO, async () => {
+    const antes = Number((await uno(`select saldo_hoy from saldos_cuentas`)).saldo_hoy);
+    igual(antes, 9850000, "saldo del seed");
+    const c = await uno(`select id, saldo_actual_fecha from cuentas_bancarias limit 1`);
+    await db.query(
+      `insert into movimientos_bancarios (empresa_id, cuenta_id, fecha, descripcion, monto, huella)
+       values ($1, $2, current_date + 1, 'X', 150000, 'x')`, [EMPRESA_DEMO, c.id]);
+    igual(Number((await uno(`select saldo_hoy from saldos_cuentas`)).saldo_hoy), 10000000, "saldo hoy");
+  }),
+);
+
+await prueba("importar una cartola guarda su saldo final si es más reciente", () =>
+  comoUsuario(DEMO, async () => {
+    await uno(
+      `select importar_cartola($1, 'Banco Demo', '000-12345-67', 'c.csv', $2, $3::jsonb, $4::jsonb)`,
+      [EMPRESA_DEMO, "9".repeat(64), JSON.stringify(filasEjemplo),
+        JSON.stringify({ fecha: "2020-11-15", saldo: 1 })],
+    );
+    igual(Number((await uno(`select saldo_actual from cuentas_bancarias`)).saldo_actual), 9850000,
+      "un saldo antiguo no pisa uno nuevo");
+  }),
+);
+
+await prueba("la vista de documentos muestra sugerido aparte de pagado", () =>
+  comoUsuario(DEMO, async () => {
+    const r = await uno(`select count(*) n from documentos_con_saldo where sugerido > 0`);
+    igual(Number(r.n), 1, "documentos con sugerencia");
+  }),
+);
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : "\nTodo bien");
 process.exit(fallas ? 1 : 0);
