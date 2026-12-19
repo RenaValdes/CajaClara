@@ -99,8 +99,9 @@ begin
   select array_agg(id order by rut) into v_provs
   from public.contrapartes where empresa_id = v_emp and es_proveedor;
 
-  insert into public.cuentas_bancarias (empresa_id, banco, numero, alias)
-  values (v_emp, 'Banco Demo', '000-12345-67', 'Cuenta corriente')
+  -- Saldo informado hoy (lo que diría la última cartola).
+  insert into public.cuentas_bancarias (empresa_id, banco, numero, alias, saldo_actual, saldo_actual_fecha)
+  values (v_emp, 'Banco Demo', '000-12345-67', 'Cuenta corriente', 9850000, current_date)
   returning id into v_cuenta;
 
   -- 22 documentos de venta (me deben) -------------------------------------------
