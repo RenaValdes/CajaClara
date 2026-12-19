@@ -1,0 +1,158 @@
+import "server-only";
+
+import { notFound } from "next/navigation";
+import { cache } from "react";
+
+import { hoyChile } from "@/lib/fechas";
+import { proyectarFlujo, type Frecuencia, type GastoFijo } from "@/lib/flujo";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * Lecturas de datos para las pantallas. Todas pasan por el cliente de Supabase
+ * con la sesión del usuario, así que el RLS filtra por empresa.
+ * `cache` evita repetir la misma consulta dentro de un mismo request.
+ */
+
+export type Tramo = "al_dia" | "1_30" | "31_60" | "mas_60";
+export const TRAMOS: { id: Tramo; etiqueta: string }[] = [
+  { id: "al_dia", etiqueta: "Al día" },
+  { id: "1_30", etiqueta: "1–30 días" },
+  { id: "31_60", etiqueta: "31–60 días" },
+  { id: "mas_60", etiqueta: "Más de 60 días" },
+];
+
+export type DocumentoPendiente = {
+  id: string;
+  contraparte_id: string | null;
+  direccion: "venta" | "compra";
+  tipo_dte: number;
+  folio: number;
+  rut_contraparte: string;
+  razon_social: string;
+  fecha_emision: string;
+  vencimiento: string;
+  vencimiento_estimado: boolean;
+  total_con_signo: number;
+  pagado: number;
+  saldo: number;
+  sugerido: number;
+  dias_vencido: number;
+  tramo: Tramo;
+};
+
+export type Cuenta = {
+  id: string;
+  banco: string;
+  numero: string;
+  alias: string | null;
+  saldo_actual: number | null;
+  saldo_actual_fecha: string | null;
+  saldo_hoy: number | null;
+  ultimo_movimiento: string | null;
+};
+
+export type GastoFijoFila = GastoFijo & { id: string };
+
+export const obtenerEmpresa = cache(async (id: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("empresas").select("id, nombre, rut").eq("id", id).maybeSingle();
+  return data as { id: string; nombre: string; rut: string } | null;
+});
+
+/** Empresa o 404 (también si el id no es tuyo: el RLS la oculta). */
+export async function empresaOError(id: string) {
+  const empresa = await obtenerEmpresa(id);
+  if (!empresa) notFound();
+  return empresa;
+}
+
+export const documentosPendientes = cache(async (empresaId: string) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("documentos_con_saldo")
+    .select("*")
+    .eq("empresa_id", empresaId)
+    .gt("saldo", 0)
+    .order("vencimiento", { ascending: true });
+  if (error) throw new Error("No pudimos leer las facturas.");
+  return (data ?? []) as DocumentoPendiente[];
+});
+
+export const cuentas = cache(async (empresaId: string) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("saldos_cuentas")
+    .select("*")
+    .eq("empresa_id", empresaId)
+    .order("banco");
+  if (error) throw new Error("No pudimos leer las cuentas.");
+  return (data ?? []) as Cuenta[];
+});
+
+export const gastosFijos = cache(async (empresaId: string) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("gastos_recurrentes")
+    .select("id, descripcion, categoria, monto, frecuencia, dia_pago, fecha_inicio, fecha_fin, activo")
+    .eq("empresa_id", empresaId)
+    .order("activo", { ascending: false })
+    .order("monto", { ascending: false });
+  if (error) throw new Error("No pudimos leer los gastos fijos.");
+  return (data ?? []).map((g) => ({ ...g, frecuencia: g.frecuencia as Frecuencia })) as GastoFijoFila[];
+});
+
+export const proyeccion = cache(async (empresaId: string) => {
+  const [docs, ctas, gastos] = await Promise.all([
+    documentosPendientes(empresaId),
+    cuentas(empresaId),
+    gastosFijos(empresaId),
+  ]);
+  const conSaldo = ctas.filter((c) => c.saldo_hoy !== null);
+  const saldoHoy = conSaldo.reduce((t, c) => t + Number(c.saldo_hoy), 0);
+  const hoy = hoyChile();
+
+  return {
+    hoy,
+    cuentas: ctas,
+    cuentasSinSaldo: ctas.filter((c) => c.saldo_hoy === null),
+    tieneSaldo: conSaldo.length > 0,
+    resultado: proyectarFlujo({
+      hoy,
+      saldoInicial: saldoHoy,
+      documentos: docs.map((d) => ({
+        direccion: d.direccion,
+        saldo: Number(d.saldo),
+        vencimiento: d.vencimiento,
+        dias_vencido: d.dias_vencido,
+      })),
+      gastos: gastos.map((g) => ({ ...g, monto: Number(g.monto) })),
+    }),
+  };
+});
+
+/** Totales por tramo para una dirección (ventas = me deben, compras = debo). */
+export function totalesPorTramo(docs: DocumentoPendiente[]) {
+  const base = Object.fromEntries(TRAMOS.map((t) => [t.id, { monto: 0, cantidad: 0 }])) as Record<
+    Tramo,
+    { monto: number; cantidad: number }
+  >;
+  for (const d of docs) {
+    base[d.tramo].monto += Number(d.saldo);
+    base[d.tramo].cantidad++;
+  }
+  const total = docs.reduce((t, d) => t + Number(d.saldo), 0);
+  const vencido = total - base.al_dia.monto;
+  return { porTramo: base, total, vencido };
+}
+
+export function nombreTipoDte(tipo: number): string {
+  return (
+    {
+      33: "Factura",
+      34: "Factura exenta",
+      46: "Factura de compra",
+      56: "Nota de débito",
+      61: "Nota de crédito",
+    }[tipo] ?? `DTE ${tipo}`
+  );
+}
