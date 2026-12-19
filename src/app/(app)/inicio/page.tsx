@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -57,9 +58,14 @@ async function Contenido() {
           {empresas && empresas.length > 0 ? (
             <ul className="divide-y rounded-md border">
               {empresas.map((e) => (
-                <li key={e.id} className="flex justify-between px-4 py-3 text-sm">
-                  <span>{e.nombre}</span>
-                  <span className="text-muted-foreground font-mono">{e.rut}</span>
+                <li key={e.id}>
+                  <Link
+                    href={`/empresas/${e.id}`}
+                    className="hover:bg-accent flex justify-between px-4 py-3 text-sm"
+                  >
+                    <span>{e.nombre}</span>
+                    <span className="text-muted-foreground font-mono">{e.rut}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
