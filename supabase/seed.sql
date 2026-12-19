@@ -1,8 +1,11 @@
 -- =============================================================================
--- CajaClara · Datos de prueba INVENTADOS (solo desarrollo local)
+-- CajaClara · Datos de prueba INVENTADOS (solo para probar)
 --
--- Supabase CLI corre este archivo después de las migraciones con
--- `supabase db reset`. Nunca lo cargues en el proyecto de producción.
+-- Cómo cargarlo:
+--   * Supabase en la nube: pega este archivo en el SQL Editor y presiona Run.
+--   * Supabase local (Docker): se carga solo con `supabase start` / `supabase db reset`.
+-- Es para el proyecto de pruebas: nunca lo cargues donde haya clientes reales.
+-- Se puede correr más de una vez sin duplicar datos.
 --
 -- Usuario demo:  demo@cajaclara.test  /  demo1234
 -- Empresa:       Distribuidora Los Aromos SpA (ficticia)
@@ -11,37 +14,43 @@
 -- =============================================================================
 
 -- Usuario demo en Supabase Auth -----------------------------------------------
-insert into auth.users (
-  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-  confirmation_token, recovery_token, email_change_token_new, email_change
-) values (
-  '00000000-0000-0000-0000-000000000000',
-  'd0000000-0000-4000-8000-000000000001',
-  'authenticated', 'authenticated', 'demo@cajaclara.test',
-  extensions.crypt('demo1234', extensions.gen_salt('bf')), now(),
-  '{"provider":"email","providers":["email"]}', '{}', now(), now(),
-  '', '', '', ''
-);
+-- Si ya creaste demo@cajaclara.test en el panel (Authentication → Users), se usa
+-- ese. Si no existe, se crea aquí con contraseña demo1234.
+do $$
+declare
+  v_id uuid := 'd0000000-0000-4000-8000-000000000001';
+begin
+  if exists (select 1 from auth.users where email = 'demo@cajaclara.test') then
+    raise notice 'El usuario demo ya existe: se reutiliza.';
+    return;
+  end if;
 
-insert into auth.identities (
-  id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
-) values (
-  'd0000000-0000-4000-8000-000000000002',
-  'd0000000-0000-4000-8000-000000000001',
-  'd0000000-0000-4000-8000-000000000001',
-  jsonb_build_object(
-    'sub', 'd0000000-0000-4000-8000-000000000001',
-    'email', 'demo@cajaclara.test',
-    'email_verified', true
-  ),
-  'email', now(), now(), now()
-);
+  insert into auth.users (
+    instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change
+  ) values (
+    '00000000-0000-0000-0000-000000000000', v_id,
+    'authenticated', 'authenticated', 'demo@cajaclara.test',
+    extensions.crypt('demo1234', extensions.gen_salt('bf')), now(),
+    '{"provider":"email","providers":["email"]}', '{}', now(), now(),
+    '', '', '', ''
+  );
+
+  insert into auth.identities (
+    id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+  ) values (
+    'd0000000-0000-4000-8000-000000000002', v_id, v_id::text,
+    jsonb_build_object('sub', v_id::text, 'email', 'demo@cajaclara.test', 'email_verified', true),
+    'email', now(), now(), now()
+  );
+end;
+$$;
 
 -- Datos de negocio --------------------------------------------------------------
 do $$
 declare
-  v_user     constant uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_user     uuid;
   v_emp      constant uuid := 'e0000000-0000-4000-8000-000000000001';
   v_cuenta   uuid;
   v_clientes uuid[];
@@ -57,6 +66,14 @@ declare
   v_tipo     smallint;
   i          integer;
 begin
+  select id into v_user from auth.users where email = 'demo@cajaclara.test';
+
+  -- Correr el seed dos veces no duplica nada.
+  if exists (select 1 from public.empresas where id = v_emp) then
+    raise notice 'Los datos demo ya estaban cargados: no se hizo nada.';
+    return;
+  end if;
+
   insert into public.empresas (id, nombre, rut)
   values (v_emp, 'Distribuidora Los Aromos SpA', '76543210-3');
 

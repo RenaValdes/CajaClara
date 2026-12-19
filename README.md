@@ -11,21 +11,119 @@ cuánta plata vas a tener en 90 días, en una sola pantalla.
 
 Next.js 16 (App Router) · TypeScript · Tailwind 4 · shadcn/ui · Supabase (Postgres + Auth) · Vercel
 
-## Levantarlo en tu computador
+## Ponerlo a andar (Supabase en la nube, sin Docker)
 
-Necesitas Node.js 20 o más y Docker Desktop (para el Supabase local).
+Este es el camino recomendado para partir. La base de datos y el login viven en
+Supabase (gratis para pruebas) y la app corre en tu computador.
+
+**Necesitas:** [Node.js](https://nodejs.org) 20 o más, una cuenta en
+[supabase.com](https://supabase.com) y este repo clonado en tu computador
+(`git clone https://github.com/RenaValdes/CajaClara.git`).
+Todos los comandos se corren en una terminal, dentro de la carpeta del repo.
+
+### 1. Crear el proyecto en Supabase
+
+1. Entra a [supabase.com/dashboard](https://supabase.com/dashboard) y presiona **New project**.
+2. Ponle un nombre (por ejemplo `cajaclara-pruebas`), elige la región
+   **South America (São Paulo)** y escribe una **contraseña de base de datos**.
+   Guárdala: la vas a necesitar en el paso 3.
+3. Espera uno o dos minutos a que el proyecto termine de crearse.
+
+### 2. Copiar la URL y la clave pública
+
+1. En tu proyecto, presiona el botón **Connect** (arriba) o ve a
+   **Project Settings → API Keys**.
+2. Copia dos valores:
+   - **Project URL**: parece `https://abcdefghijkl.supabase.co`. Las letras entre
+     `https://` y `.supabase.co` son tu **Project ref**, que usarás en el paso 3.
+   - **Publishable key**: empieza con `sb_publishable_`. Si solo ves la clave
+     **anon** (pestaña *Legacy API keys*), también sirve.
+
+> Nunca copies la **secret key** ni la **service_role** en la app. La v0 no las usa.
+
+### 3. Subir el esquema de la base de datos
+
+```bash
+npm install                                    # instala las dependencias (una vez)
+npx supabase login                             # abre el navegador para autorizar
+npx supabase link --project-ref TU_PROJECT_REF # te pide la contraseña del paso 1
+npx supabase db push                           # crea las tablas y la seguridad
+```
+
+`db push` muestra la migración que va a aplicar y pide confirmar: responde `Y`.
+Cuando termine, en **Table Editor** deberías ver las tablas `empresas`,
+`documentos`, `movimientos_bancarios`, etc., cada una con el candado de RLS activo.
+
+### 4. Configurar las variables de la app
+
+```bash
+cp .env.example .env.local
+```
+
+Abre `.env.local` y pega los valores del paso 2:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://TU_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+```
+
+`.env.local` no se sube a GitHub (está en `.gitignore`).
+
+### 5. Crear el usuario demo
+
+1. En Supabase, ve a **Authentication → Users** y presiona **Add user → Create new user**.
+2. Correo `demo@cajaclara.test`, contraseña `demo1234`.
+3. Deja marcada la opción **Auto Confirm User**, para no tener que confirmar el correo.
+
+### 6. Cargar los datos de prueba
+
+1. En Supabase, ve a **SQL Editor** y abre una consulta nueva.
+2. Copia **todo** el contenido de [`supabase/seed.sql`](supabase/seed.sql), pégalo y presiona **Run**.
+3. Debería decir *Success*. Crea la empresa ficticia "Distribuidora Los Aromos SpA"
+   con clientes, proveedores, facturas, una cartola y gastos fijos, todos inventados,
+   y deja al usuario demo como dueño.
+
+Si lo corres de nuevo no duplica nada. Si te saltaste el paso 5, el seed crea el
+usuario demo por ti.
+
+### 7. Correr la app
+
+```bash
+npm run dev
+```
+
+Abre [http://localhost:3000](http://localhost:3000), presiona **Entrar** y usa
+`demo@cajaclara.test` / `demo1234`. Deberías ver "Distribuidora Los Aromos SpA" en
+*Tus empresas*.
+
+**Para crear cuentas nuevas desde la app:** Supabase manda un correo de confirmación.
+En **Authentication → URL Configuration**, pon `http://localhost:3000` como
+*Site URL* y agrega `http://localhost:3000/auth/confirm` en *Redirect URLs*.
+
+### Si algo falla
+
+| Lo que ves | Qué revisar |
+| --- | --- |
+| "Faltan NEXT_PUBLIC_SUPABASE_URL…" | Que exista `.env.local` con los dos valores. Reinicia `npm run dev` después de editarlo. |
+| "Correo o contraseña incorrectos" | Que el usuario del paso 5 exista y esté confirmado. |
+| Entras pero no ves empresas | Que el seed del paso 6 haya corrido sin errores. |
+| `db push` pide la contraseña y falla | Es la contraseña de base de datos del paso 1. Se puede cambiar en **Project Settings → Database**. |
+
+## Alternativa: Supabase local con Docker
+
+Si tienes [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado,
+puedes correr todo en tu computador sin cuenta en Supabase:
 
 ```bash
 npm install
-npx supabase start          # levanta Postgres + Auth locales; aplica migraciones y seed
-cp .env.example .env.local  # y pega la URL y la "Publishable key" que muestra `npx supabase status`
-npm run dev                 # http://localhost:3000
+npx supabase start          # levanta Postgres + Auth; aplica migraciones y seed solos
+cp .env.example .env.local  # pega la URL y la "Publishable key" que muestra `npx supabase status`
+npm run dev
 ```
 
-Entra con el usuario de prueba **demo@cajaclara.test / demo1234**. Ves la empresa
-ficticia "Distribuidora Los Aromos SpA" con sus datos inventados.
-
-Para borrar la base local y volver a cargar migraciones y seed: `npx supabase db reset`.
+El usuario demo y los datos ya quedan cargados. Para borrar todo y volver a
+empezar: `npx supabase db reset`.
 
 ## Comandos
 
@@ -85,12 +183,12 @@ no edites una que ya se aplicó en producción.
 
 ## Subirlo a internet (cuando corresponda)
 
-1. **Supabase:** crea un proyecto en [supabase.com](https://supabase.com), y desde tu
-   computador corre `npx supabase link` y luego `npx supabase db push` (sube las
-   migraciones; el seed **no** se sube).
+1. **Supabase:** usa un proyecto distinto al de pruebas, y aplica el esquema con
+   `npx supabase link` y `npx supabase db push` como en el paso 3. **No** cargues el
+   seed ni crees el usuario demo ahí.
 2. En Supabase → Authentication → URL Configuration, pon tu dominio de Vercel como
    *Site URL* y agrega `https://TU-DOMINIO/auth/confirm` a las *Redirect URLs*.
 3. **Vercel:** importa este repo y agrega las variables de `.env.example` con los
-   valores del proyecto de Supabase (Project Settings → API).
+   valores del proyecto de Supabase (botón **Connect**).
 
 Nunca subas `.env.local` ni la clave secreta de Supabase al repo.

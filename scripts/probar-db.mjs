@@ -261,5 +261,11 @@ await prueba("hay pagos confirmados, uno sugerido y uno parcial", () =>
   }),
 );
 
+await prueba("correr el seed dos veces no duplica ni falla", async () => {
+  const antes = Number((await uno("select count(*) n from documentos")).n);
+  await db.exec(readFileSync(join(raiz, "supabase/seed.sql"), "utf8"));
+  igual(Number((await uno("select count(*) n from documentos")).n), antes, "documentos");
+});
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : "\nTodo bien");
 process.exit(fallas ? 1 : 0);
