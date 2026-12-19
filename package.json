@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "db:probar": "node scripts/probar-db.mjs",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "ejemplos": "node scripts/generar-ejemplos.mjs"
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.21",
@@ -22,6 +23,7 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.30",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3"
   },
@@ -35,6 +37,7 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "tw-animate-css": "^1.5.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "write-excel-file": "^4.1.21"
   }
 }
