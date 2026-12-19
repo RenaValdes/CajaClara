@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "db:probar": "node scripts/probar-db.mjs"
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.21",
