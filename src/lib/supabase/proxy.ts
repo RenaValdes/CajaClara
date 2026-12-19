@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 
 /** Rutas que no exigen sesión. Todo lo demás es privado. */
-const RUTAS_PUBLICAS = ["/", "/login", "/auth"];
+const RUTAS_PUBLICAS = ["/", "/login", "/auth", "/ejemplos"];
 
 function esPublica(pathname: string) {
   return RUTAS_PUBLICAS.some((r) =>

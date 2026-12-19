@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "db:probar": "node scripts/probar-db.mjs"
+    "db:probar": "node scripts/probar-db.mjs",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.21",

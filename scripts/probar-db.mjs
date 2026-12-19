@@ -267,5 +267,71 @@ await prueba("correr el seed dos veces no duplica ni falla", async () => {
   igual(Number((await uno("select count(*) n from documentos")).n), antes, "documentos");
 });
 
+console.log("\nImportar cartola y resumen");
+
+const filasEjemplo = [
+  { fecha: "2020-11-02", descripcion: "TRANSF DE CLIENTE", nro_documento: "1023", monto: 1428000 },
+  { fecha: "2020-11-04", descripcion: "PAGO A PROVEEDOR", nro_documento: "5091", monto: -2380000 },
+  { fecha: "2020-11-15", descripcion: "DEPOSITO EN EFECTIVO", nro_documento: null, monto: 350000 },
+  { fecha: "2020-11-15", descripcion: "DEPOSITO EN EFECTIVO", nro_documento: null, monto: 350000 },
+];
+const importar = (empresa, sha, filas) => uno(
+  `select importar_cartola($1, 'Banco Ejemplo', '111-222', 'cartola.csv', $2, $3::jsonb) r`,
+  [empresa, sha, JSON.stringify(filas)],
+).then((x) => x.r);
+
+await prueba("importa la cartola y cuenta dos depósitos idénticos del mismo día", () =>
+  comoUsuario(DEMO, async () => {
+    const r = await importar(EMPRESA_DEMO, "b".repeat(64), filasEjemplo);
+    igual(r.filas_nuevas, 4, "filas nuevas");
+    igual(r.archivo_repetido, false, "archivo repetido");
+  }),
+);
+
+await prueba("el mismo archivo otra vez no agrega nada", () =>
+  comoUsuario(DEMO, async () => {
+    await importar(EMPRESA_DEMO, "b".repeat(64), filasEjemplo);
+    const r = await importar(EMPRESA_DEMO, "b".repeat(64), filasEjemplo);
+    igual(r.archivo_repetido, true, "archivo repetido");
+    igual(r.filas_nuevas, 0, "filas nuevas");
+  }),
+);
+
+await prueba("otra cartola que se traslapa solo agrega las líneas nuevas", () =>
+  comoUsuario(DEMO, async () => {
+    await importar(EMPRESA_DEMO, "b".repeat(64), filasEjemplo);
+    const nueva = [...filasEjemplo.slice(2),
+      { fecha: "2020-11-20", descripcion: "PAGO F29", nro_documento: null, monto: -912400 }];
+    const r = await importar(EMPRESA_DEMO, "c".repeat(64), nueva);
+    igual(r.filas_nuevas, 1, "filas nuevas");
+  }),
+);
+
+await prueba("no se puede importar en una empresa ajena", () =>
+  comoUsuario(OTRO, () =>
+    debeFallar(() => importar(EMPRESA_DEMO, "d".repeat(64), filasEjemplo), /No tienes acceso/),
+  ),
+);
+
+await prueba("el resumen suma ingresos, gastos y neto en pesos enteros", () =>
+  comoUsuario(DEMO, async () => {
+    await importar(EMPRESA_DEMO, "b".repeat(64), filasEjemplo);
+    const r = await uno(
+      `select * from resumen_movimientos($1, '2020-11-01', '2020-11-30')`, [EMPRESA_DEMO],
+    );
+    igual(Number(r.ingresos), 2128000, "ingresos");
+    igual(Number(r.gastos), 2380000, "gastos");
+    igual(Number(r.neto), -252000, "neto");
+    igual(Number(r.movimientos), 4, "movimientos");
+  }),
+);
+
+await prueba("el resumen de otro usuario no ve la empresa demo", () =>
+  comoUsuario(OTRO, async () => {
+    const r = await uno(`select * from resumen_movimientos($1)`, [EMPRESA_DEMO]);
+    igual(Number(r.movimientos), 0, "movimientos");
+  }),
+);
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : "\nTodo bien");
 process.exit(fallas ? 1 : 0);

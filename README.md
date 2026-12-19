@@ -3,8 +3,8 @@
 Centralizador financiero para pymes chilenas: cuánto te deben, cuánto debes y
 cuánta plata vas a tener en 90 días, en una sola pantalla.
 
-> **Estado: versión 0 (base técnica).** Hay login, base de datos y seguridad por
-> empresa. Todavía no hay importadores ni pantallas de negocio. Las reglas del
+> **Estado: versión 0.** Hay login, base de datos con seguridad por empresa, un
+> importador de cartolas en CSV y un resumen de ingresos, gastos y neto. Las reglas del
 > proyecto están en [CLAUDE.md](CLAUDE.md) y el contexto en [CONTEXTO.md](CONTEXTO.md).
 
 ## Stack
@@ -101,6 +101,23 @@ Abre [http://localhost:3000](http://localhost:3000), presiona **Entrar** y usa
 En **Authentication → URL Configuration**, pon `http://localhost:3000` como
 *Site URL* y agrega `http://localhost:3000/auth/confirm` en *Redirect URLs*.
 
+### 8. Importar una cartola
+
+1. En *Tus empresas*, entra a la empresa y presiona **Importar cartola**.
+2. Escribe el banco y el número de cuenta, y elige el CSV. Para probar, usa
+   [`public/ejemplos/cartola-ejemplo.csv`](public/ejemplos/cartola-ejemplo.csv)
+   (datos inventados; también se descarga desde la misma pantalla).
+3. Vuelve al resumen: verás ingresos, gastos y neto, con filtro por período.
+
+Si subes el mismo archivo dos veces, o una cartola que se traslapa con otra, los
+movimientos repetidos no se duplican.
+
+### Cuando llegue un cambio a la base de datos
+
+Si un cambio trae un archivo nuevo en `supabase/migrations/`, aplícalo a tu proyecto
+de Supabase con `npx supabase db push` (igual que en el paso 3). Si no lo haces, la
+app desplegada falla en las pantallas que usan esa parte de la base.
+
 ### Si algo falla
 
 | Lo que ves | Qué revisar |
@@ -108,6 +125,7 @@ En **Authentication → URL Configuration**, pon `http://localhost:3000` como
 | "Faltan NEXT_PUBLIC_SUPABASE_URL…" | Que exista `.env.local` con los dos valores. Reinicia `npm run dev` después de editarlo. |
 | "Correo o contraseña incorrectos" | Que el usuario del paso 5 exista y esté confirmado. |
 | Entras pero no ves empresas | Que el seed del paso 6 haya corrido sin errores. |
+| Al importar dice "No pudimos guardar la cartola" | Que hayas corrido `npx supabase db push` después del último cambio a la base. |
 | `db push` pide la contraseña y falla | Es la contraseña de base de datos del paso 1. Se puede cambiar en **Project Settings → Database**. |
 
 ## Alternativa: Supabase local con Docker
@@ -133,6 +151,7 @@ empezar: `npx supabase db reset`.
 | `npm run build` | Compila para producción |
 | `npm run lint` | Revisa el código con ESLint |
 | `npm run typecheck` | Revisa los tipos de TypeScript |
+| `npm test` | Prueba el lector de cartolas CSV |
 | `npm run db:probar` | Prueba migraciones, seed y seguridad en un Postgres en memoria (sin Docker) |
 
 ## Estructura
@@ -142,9 +161,12 @@ src/
   proxy.ts               refresca la sesión y protege las rutas privadas
   app/login/             entrar y crear cuenta (correo + contraseña)
   app/auth/confirm/      enlace del correo de confirmación
-  app/(app)/inicio/      zona privada (v0: tus empresas)
+  app/(app)/inicio/      tus empresas
+  app/(app)/empresas/    resumen de una empresa e importar cartola
+  lib/importar/          lector de cartolas CSV
   lib/supabase/          clientes de Supabase (navegador, servidor, proxy)
   lib/dinero.ts          formatear pesos chilenos
+public/ejemplos/         cartola de ejemplo (datos inventados)
   components/ui/         componentes shadcn/ui
 supabase/
   migrations/            esquema SQL versionado
