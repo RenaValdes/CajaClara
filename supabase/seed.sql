@@ -103,11 +103,6 @@ begin
   values (v_emp, 'Banco Demo', '000-12345-67', 'Cuenta corriente')
   returning id into v_cuenta;
 
-  -- Saldo con que parte la cartola.
-  insert into public.movimientos_bancarios (empresa_id, cuenta_id, fecha, descripcion, monto, huella)
-  values (v_emp, v_cuenta, current_date - 90, 'SALDO ANTERIOR', 18500000,
-          public.huella_movimiento(v_cuenta, current_date - 90, 18500000, 'SALDO ANTERIOR', null, 1));
-
   -- 22 documentos de venta (me deben) -------------------------------------------
   for i in 1..22 loop
     select * into v_cp from public.contrapartes where id = v_clientes[(i % 6) + 1];
