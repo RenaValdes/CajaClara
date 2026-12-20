@@ -74,6 +74,14 @@ async function comoUsuario(userId, fn) {
   }
 }
 
+/** Cambia de usuario dentro de una transacción ya abierta (para ver datos recién insertados). */
+async function comoUsuarioDentro(userId, fn) {
+  await db.query(`select set_config('request.jwt.claims', $1, true)`, [
+    JSON.stringify({ sub: userId, role: "authenticated" }),
+  ]);
+  return fn();
+}
+
 async function uno(sql, params = []) {
   const { rows } = await db.query(sql, params);
   return rows[0];
@@ -119,7 +127,7 @@ await prueba("otro usuario no ve nada de la empresa demo", () =>
   comoUsuario(OTRO, async () => {
     for (const t of ["empresas", "contrapartes", "documentos", "movimientos_bancarios",
       "conciliaciones", "gastos_recurrentes", "cuentas_bancarias", "miembros_empresa",
-      "documentos_con_saldo"]) {
+      "documentos_con_saldo", "declaraciones_f29"]) {
       igual(Number((await uno(`select count(*) n from ${t}`)).n), 0, t);
     }
   }),
@@ -399,6 +407,76 @@ await prueba("la vista de documentos muestra sugerido aparte de pagado", () =>
     const r = await uno(`select count(*) n from documentos_con_saldo where sugerido > 0`);
     igual(Number(r.n), 1, "documentos con sugerencia");
   }),
+);
+
+console.log("\nv1.1: cuadre F29");
+
+const compraNoRec = [
+  { tipo_dte: 33, folio: 9101, rut: "77111222-6", razon_social: "Proveedor X",
+    fecha_emision: "2020-12-03", monto_exento: 0, monto_neto: 100000, monto_iva: 19000,
+    monto_iva_no_recuperable: 9500, monto_total: 119000 },
+];
+
+await prueba("importar_rcv guarda el IVA no recuperable de las compras", () =>
+  comoUsuario(DEMO, async () => {
+    await importarRcv("2".repeat(64), compraNoRec, "compra");
+    const d = await uno(`select monto_iva, monto_iva_no_recuperable from documentos where folio = 9101`);
+    igual(Number(d.monto_iva), 19000, "IVA total");
+    igual(Number(d.monto_iva_no_recuperable), 9500, "IVA no recuperable");
+  }),
+);
+
+await prueba("reimportar el mismo archivo completa el IVA no recuperable de documentos antiguos", () =>
+  comoUsuario(DEMO, async () => {
+    const sinDato = compraNoRec.map((f) => ({ ...f, monto_iva_no_recuperable: 0 }));
+    await importarRcv("3".repeat(64), sinDato, "compra");
+    const r = await importarRcv("3".repeat(64), compraNoRec, "compra");
+    igual(r.archivo_repetido, true, "archivo repetido");
+    igual(r.documentos_actualizados, 1, "documentos actualizados");
+    igual(r.filas_nuevas, 0, "no duplica");
+    const d = await uno(`select monto_iva_no_recuperable from documentos where folio = 9101`);
+    igual(Number(d.monto_iva_no_recuperable), 9500, "IVA no recuperable");
+  }),
+);
+
+await prueba("el IVA no recuperable no puede superar el IVA total", () =>
+  comoUsuario(DEMO, () =>
+    debeFallar(
+      () => importarRcv("4".repeat(64), [{ ...compraNoRec[0], monto_iva_no_recuperable: 20000 }], "compra"),
+      /iva_no_rec/,
+    ),
+  ),
+);
+
+const insertarF29 = (periodo, extra = {}) => db.query(
+  `insert into declaraciones_f29 (empresa_id, periodo, c502, c538, c520, c537, c089)
+   values ($1, $2, $3, $4, $5, $6, $7)`,
+  [EMPRESA_DEMO, periodo, extra.c502 ?? 190000, extra.c538 ?? 190000, 95000, 95000, 95000],
+);
+
+await prueba("la empresa guarda un F29 por mes y no dos del mismo mes", () =>
+  comoUsuario(DEMO, async () => {
+    await insertarF29("2020-11-01");
+    await debeFallar(() => insertarF29("2020-11-01"), /duplicate key|unique/);
+  }),
+);
+
+await prueba("el período del F29 es siempre el día 1 del mes", () =>
+  comoUsuario(DEMO, () => debeFallar(() => insertarF29("2020-11-15"), /check/)),
+);
+
+await prueba("otro usuario no ve ni escribe el F29 de la empresa demo", async () => {
+  await comoUsuario(DEMO, async () => {
+    await insertarF29("2020-10-01");
+    await comoUsuarioDentro(OTRO, async () => {
+      igual(Number((await uno(`select count(*) n from declaraciones_f29`)).n), 0, "filas visibles");
+      await debeFallar(() => insertarF29("2020-09-01"), /row-level security/);
+    });
+  });
+});
+
+await prueba("sin sesión (anon) no se puede leer el F29", () =>
+  comoUsuario(null, () => debeFallar(() => db.query(`select * from declaraciones_f29`), /permission denied/)),
 );
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : "\nTodo bien");

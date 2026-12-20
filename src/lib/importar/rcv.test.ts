@@ -38,3 +38,12 @@ test("ignora filas de resumen sin folio y rechaza RUT inválidos", () => {
 test("rechaza un archivo que no es RCV", () => {
   assert.equal(leerRcv("Fecha;Glosa;Monto\n01/12/2026;x;1\n").ok, false);
 });
+
+test("separa el IVA no recuperable de las compras y lo suma al IVA total", () => {
+  const enc =
+    "Nro;Tipo Doc;Tipo Compra;RUT Proveedor;Razon Social;Folio;Fecha Docto;Monto Exento;Monto Neto;Monto IVA Recuperable;Monto Iva No Recuperable;Monto Total";
+  const r = leerRcv(`${enc}\n1;33;Del Giro;77.111.222-6;Proveedor;10;01/12/2026;0;100000;9500;9500;119000\n`);
+  assert.ok(r.ok, r.ok ? "" : r.error);
+  assert.equal(r.filas[0].monto_iva, 19000);
+  assert.equal(r.filas[0].monto_iva_no_recuperable, 9500);
+});

@@ -19,7 +19,10 @@ export type FilaRcv = {
   fecha_emision: string;
   monto_exento: number;
   monto_neto: number;
+  /** IVA total del documento (recuperable + no recuperable). */
   monto_iva: number;
+  /** Parte del IVA que no da derecho a crédito fiscal (solo compras). */
+  monto_iva_no_recuperable: number;
   monto_total: number;
 };
 
@@ -117,6 +120,7 @@ export function leerRcvFilas(tabla: string[][]): ResultadoRcv {
       monto_exento: exento,
       monto_neto: neto,
       monto_iva: iva + ivaNoRec,
+      monto_iva_no_recuperable: ivaNoRec,
       monto_total: total,
     });
   }
