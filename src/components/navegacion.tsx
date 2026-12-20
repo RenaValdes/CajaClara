@@ -2,6 +2,7 @@
 
 import {
   CalendarClock,
+  FileCheck2,
   Gauge,
   GitCompare,
   HandCoins,
@@ -23,6 +24,7 @@ const SECCIONES = [
   { ruta: "/conciliacion", etiqueta: "Conciliación", icono: GitCompare },
   { ruta: "/flujo", etiqueta: "Flujo 90 días", icono: TrendingUp },
   { ruta: "/gastos", etiqueta: "Gastos fijos", icono: CalendarClock },
+  { ruta: "/f29", etiqueta: "Cuadre F29", icono: FileCheck2 },
   { ruta: "/importar", etiqueta: "Importar", icono: Upload },
 ];
 

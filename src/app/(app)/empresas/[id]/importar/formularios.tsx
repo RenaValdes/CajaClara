@@ -23,10 +23,13 @@ function Resultado({ estado, empresaId, tipo }: { estado: EstadoImportacion; emp
     <div role="status" className="space-y-1 rounded-md border bg-emerald-50 px-4 py-3 text-sm text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100">
       <p>
         {r.repetido
-          ? "Este archivo ya se había importado. No se agregó nada."
+          ? r.actualizados
+            ? `Este archivo ya se había importado: no se agregaron documentos, pero se completó el IVA no recuperable de ${r.actualizados}.`
+            : "Este archivo ya se había importado. No se agregó nada."
           : r.nuevas === r.leidas
             ? `Listo: ${r.nuevas} ${unidad} importados.`
             : `Listo: ${r.nuevas} ${unidad} nuevos de ${r.leidas}. Los otros ${r.leidas - r.nuevas} ya estaban cargados.`}
+        {!r.repetido && !!r.actualizados && ` Se completó el IVA no recuperable de ${r.actualizados} documentos ya cargados.`}
         {!!r.contrapartesNuevas && ` Se agregaron ${r.contrapartesNuevas} contrapartes nuevas con plazo de 30 días.`}
       </p>
       {estado.aviso && <p className="text-amber-800 dark:text-amber-300">{estado.aviso}</p>}

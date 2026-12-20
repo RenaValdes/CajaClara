@@ -12,7 +12,14 @@ import { createClient } from "@/lib/supabase/server";
 export type EstadoImportacion = {
   error?: string;
   aviso?: string;
-  resultado?: { leidas: number; nuevas: number; repetido: boolean; contrapartesNuevas?: number };
+  resultado?: {
+    leidas: number;
+    nuevas: number;
+    repetido: boolean;
+    contrapartesNuevas?: number;
+    /** Documentos ya cargados a los que se les corrigió el IVA no recuperable. */
+    actualizados?: number;
+  };
 };
 
 const MAX_BYTES = 1_000_000; // 1 MB: varios meses de cartola o de RCV pesan mucho menos
@@ -131,6 +138,7 @@ export async function importarRcv(
       nuevas: data.filas_nuevas,
       repetido: data.archivo_repetido,
       contrapartesNuevas: data.contrapartes_nuevas,
+      actualizados: data.documentos_actualizados ?? 0,
     },
   };
 }
