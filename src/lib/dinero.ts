@@ -14,7 +14,10 @@ export function formatearCLP(monto: number | bigint): string {
   if (typeof monto === "number" && !Number.isSafeInteger(monto)) {
     throw new Error(`Monto CLP inválido (debe ser entero): ${monto}`);
   }
-  return formato.format(monto);
+  // El signo va antes del "$" (algunas versiones de ICU escriben "$-5.000").
+  const negativo = monto < 0;
+  const texto = formato.format(negativo ? -monto : monto);
+  return negativo ? `-${texto}` : texto;
 }
 
 /** Versión corta para gráficos y tarjetas: 12345678 → "$12,3 M" ; 850000 → "$850 mil". */

@@ -1,9 +1,11 @@
+import { FileCheck2, HandCoins, Receipt } from "lucide-react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Vacio as EstadoVacio } from "@/components/vacio";
 import {
   Table,
   TableBody,
@@ -74,15 +76,16 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TRAMOS.map((t) => {
+        {TRAMOS.map((t, i) => {
           const v = totales.porTramo[t.id];
           const activo = tramo === t.id;
+          const pct = totales.total > 0 ? (v.monto / totales.total) * 100 : 0;
           return (
             <Link
               key={t.id}
               href={activo ? ruta : `${ruta}?tramo=${t.id}`}
               className={cn(
-                "bg-card rounded-xl border p-5 shadow-sm transition-colors hover:border-primary",
+                "bg-card group rounded-xl border p-5 shadow-xs transition-all hover:-translate-y-px hover:shadow-md",
                 activo && "border-primary ring-primary/20 ring-2",
               )}
             >
@@ -92,10 +95,11 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
                   {v.cantidad} {v.cantidad === 1 ? "documento" : "documentos"}
                 </span>
               </div>
-              <div className="mt-3 font-mono text-2xl font-semibold tabular-nums">{formatearCLP(v.monto)}</div>
-              <div className="text-muted-foreground text-xs">
-                {totales.total > 0 ? Math.round((v.monto / totales.total) * 100) : 0}% del total
+              <div className="mt-4 text-[1.6rem] leading-none font-semibold tracking-tight">{formatearCLP(v.monto)}</div>
+              <div className="bg-muted mt-4 h-1.5 overflow-hidden rounded-full">
+                <div className={cn("h-full rounded-full", COLOR_TRAMO[i])} style={{ width: `${pct}%` }} />
               </div>
+              <div className="text-muted-foreground mt-2 text-xs">{Math.round(pct)}% del total</div>
             </Link>
           );
         })}
@@ -131,13 +135,13 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
                   <TableRow key={c.rut}>
                     <TableCell>
                       <div className="font-medium">{c.nombre}</div>
-                      <div className="text-muted-foreground font-mono text-xs">{c.rut}</div>
+                      <div className="text-muted-foreground cifras text-xs">{c.rut}</div>
                     </TableCell>
                     {TRAMOS.map((t) => (
                       <TableCell
                         key={t.id}
                         className={cn(
-                          "text-right font-mono tabular-nums",
+                          "text-right tabular-nums",
                           c.tramos[t.id] === 0 && "text-muted-foreground/50",
                           t.id === "mas_60" && c.tramos[t.id] > 0 && "text-destructive font-semibold",
                         )}
@@ -145,7 +149,7 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
                         {c.tramos[t.id] === 0 ? "—" : formatearCLP(c.tramos[t.id])}
                       </TableCell>
                     ))}
-                    <TableCell className="text-right font-mono font-semibold tabular-nums">
+                    <TableCell className="text-right font-semibold tabular-nums">
                       {formatearCLP(c.total)}
                     </TableCell>
                     <TableCell className="text-right">
@@ -175,11 +179,11 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
                 <TableRow>
                   <TableCell>Total</TableCell>
                   {TRAMOS.map((t) => (
-                    <TableCell key={t.id} className="text-right font-mono tabular-nums">
+                    <TableCell key={t.id} className="text-right tabular-nums">
                       {formatearCLP(totales.porTramo[t.id].monto)}
                     </TableCell>
                   ))}
-                  <TableCell className="text-right font-mono tabular-nums">{formatearCLP(totales.total)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatearCLP(totales.total)}</TableCell>
                   <TableCell />
                 </TableRow>
               </TableFooter>
@@ -208,7 +212,9 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
         </CardHeader>
         <CardContent>
           {visibles.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No hay documentos en este tramo.</p>
+            <EstadoVacio icono={FileCheck2} titulo="No hay documentos en este tramo">
+              Elige otro tramo arriba o vuelve a ver todos.
+            </EstadoVacio>
           ) : (
             <Table>
               <TableHeader>
@@ -242,17 +248,17 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
+                      <TableCell className="text-right tabular-nums">
                         {formatearCLP(Number(d.total_con_signo))}
                       </TableCell>
-                      <TableCell className="text-muted-foreground text-right font-mono tabular-nums">
+                      <TableCell className="text-muted-foreground text-right tabular-nums">
                         {Number(d.pagado) > 0 ? formatearCLP(Number(d.pagado)) : "—"}
                       </TableCell>
-                      <TableCell className="text-right font-mono font-semibold tabular-nums">
+                      <TableCell className="text-right font-semibold tabular-nums">
                         {formatearCLP(Number(d.saldo))}
                       </TableCell>
                       <TableCell>
-                        <div className="flex gap-1">
+                        <div className="flex flex-col items-start gap-1">
                           <Badge variant={TONO[d.tramo]}>
                             {d.tramo === "al_dia"
                               ? "Al día"
@@ -272,16 +278,22 @@ export function CuentasPorAntiguedad({ empresaId, direccion, documentos, plazos,
   );
 }
 
+const COLOR_TRAMO = ["bg-estado-bien", "bg-estado-aviso", "bg-estado-serio", "bg-estado-critico"];
+
 function Vacio({ esVenta, empresaId }: { esVenta: boolean; empresaId: string }) {
   return (
-    <div className="flex flex-col items-start gap-3 text-sm">
-      <p className="text-muted-foreground">
-        {esVenta ? "No hay facturas de venta pendientes." : "No hay facturas de compra pendientes."} Importa el
-        RCV {esVenta ? "de ventas" : "de compras"} del SII para verlas aquí.
-      </p>
-      <Button asChild size="sm" variant="outline">
-        <Link href={`/empresas/${empresaId}/importar`}>Importar RCV</Link>
-      </Button>
-    </div>
+    <EstadoVacio
+      icono={esVenta ? HandCoins : Receipt}
+      titulo={esVenta ? "No hay facturas de venta pendientes" : "No hay facturas de compra pendientes"}
+      accion={
+        <Button asChild size="sm">
+          <Link href={`/empresas/${empresaId}/importar`}>Importar RCV</Link>
+        </Button>
+      }
+      className="bg-card"
+    >
+      Importa el Registro de {esVenta ? "Ventas" : "Compras"} del SII para ver aquí lo que{" "}
+      {esVenta ? "te deben" : "debes"}, ordenado por antigüedad.
+    </EstadoVacio>
   );
 }

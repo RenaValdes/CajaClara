@@ -1,7 +1,8 @@
-import { Pencil, Power, Trash2 } from "lucide-react";
+import { CalendarClock, Pencil, Power, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Vacio as VacioEstado } from "@/components/vacio";
 
 import { cambiarActivo, eliminarGasto } from "@/acciones/gastos";
 import { Cargando, Encabezado } from "@/components/encabezado";
@@ -92,7 +93,9 @@ async function Contenido({
         </CardHeader>
         <CardContent>
           {gastos.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Aún no hay gastos fijos. Agrega el primero arriba.</p>
+            <VacioEstado icono={CalendarClock} titulo="Aún no hay gastos fijos">
+              Agrega sueldos, arriendo, imposiciones o impuestos para que el flujo a 90 días los descuente.
+            </VacioEstado>
           ) : (
             <Table>
               <TableHeader>
@@ -124,7 +127,7 @@ async function Contenido({
                       desde {fechaMedia(g.fecha_inicio)}
                       {g.fecha_fin && <> hasta {fechaMedia(g.fecha_fin)}</>}
                     </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{formatearCLP(Number(g.monto))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatearCLP(Number(g.monto))}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
                         <Button asChild size="sm" variant="ghost" title="Editar">
@@ -155,7 +158,7 @@ async function Contenido({
               <TableFooter>
                 <TableRow>
                   <TableCell colSpan={5}>Equivalente mensual (activos)</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{formatearCLP(mensual)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatearCLP(mensual)}</TableCell>
                   <TableCell />
                 </TableRow>
               </TableFooter>

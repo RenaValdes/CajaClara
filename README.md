@@ -21,6 +21,15 @@ cuánta plata vas a tener en 90 días, en una sola pantalla.
 | **Gastos fijos** | Sueldos, arriendo, impuestos y otros, con frecuencia (mensual, quincenal, semanal, anual o única). |
 | **Importar** | Cartola (CSV o .xlsx) y Registro de Compras y Ventas del SII (CSV), con archivos de ejemplo e historial. |
 
+## Diseño
+
+- **Paleta:** azul marino (`#163d6b`, barra lateral `#0f2740`) con acento verde azulado (`#2dd4bf`). Todos los colores
+  son variables en [`src/app/globals.css`](src/app/globals.css): para cambiar la identidad basta con editar ese archivo.
+- **Tipografía:** Inter, con cifras de ancho fijo en tablas y ejes para que los montos se alineen.
+- **Gráficos:** paleta validada para daltonismo (saldo azul, cobros verde azulado, salidas naranjo), con tooltip al
+  pasar el cursor o con las flechas del teclado. Los montos exactos están también en la tabla de Flujo 90 días.
+- **Modo oscuro:** opcional, con el botón de la barra lateral; se recuerda en el navegador. Por defecto, modo claro.
+
 ## Stack
 
 Next.js 16 (App Router) · TypeScript · Tailwind 4 · shadcn/ui · Supabase (Postgres + Auth) · Vercel
