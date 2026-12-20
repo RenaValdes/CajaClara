@@ -4,13 +4,15 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 
 import { Aviso } from "@/components/aviso";
+import { AvisoF29 } from "@/components/aviso-f29";
 import { Cifra } from "@/components/cifra";
 import { Cargando, Encabezado } from "@/components/encabezado";
 import { GraficoFlujo } from "@/components/grafico-flujo";
 import { BarraAntiguedad, Variacion } from "@/components/indicadores-ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { documentosPendientes, empresaOError, indicadoresGestion, TRAMOS, totalesPorTramo } from "@/lib/datos";
+import { cuadreF29, documentosPendientes, empresaOError, indicadoresGestion, TRAMOS, totalesPorTramo } from "@/lib/datos";
+import { alertaF29 } from "@/lib/cuadre-f29";
 import { formatearCLP, formatearCLPCorto } from "@/lib/dinero";
 import { fechaMedia } from "@/lib/fechas";
 import { SUPUESTO_PESIMISTA } from "@/lib/flujo";
@@ -32,7 +34,12 @@ const decimal = (v: number, d = 1) => v.toLocaleString("es-CL", { maximumFractio
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const empresa = await empresaOError(id);
-  const [{ proyeccion: p, indicadores: k }, docs] = await Promise.all([indicadoresGestion(id), documentosPendientes(id)]);
+  const [{ proyeccion: p, indicadores: k }, docs, cuadre] = await Promise.all([
+    indicadoresGestion(id),
+    documentosPendientes(id),
+    cuadreF29(id),
+  ]);
+  const f29 = alertaF29(cuadre.meses, cuadre.hoy);
   const r = p.resultado;
   const pes = p.pesimista;
   const cobrar = totalesPorTramo(docs.filter((d) => d.direccion === "venta"));
@@ -62,6 +69,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           Sin saldo bancario informado no se puede calcular la liquidez ni la tendencia del banco.
         </Aviso>
       )}
+      {f29 && <AvisoF29 alerta={f29} base={`/empresas/${id}`} />}
 
       <section aria-label="Indicadores principales" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Cifra

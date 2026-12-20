@@ -479,5 +479,20 @@ await prueba("sin sesión (anon) no se puede leer el F29", () =>
   comoUsuario(null, () => debeFallar(() => db.query(`select * from declaraciones_f29`), /permission denied/)),
 );
 
+await prueba("el seed trae dos F29 de ejemplo y correrlo otra vez no los duplica", async () => {
+  await db.exec(readFileSync(join(raiz, "supabase/seed.sql"), "utf8"));
+  await comoUsuario(DEMO, async () => {
+    igual(Number((await uno(`select count(*) n from declaraciones_f29`)).n), 2, "declaraciones");
+    const r = await uno(`
+      select f.c520 - sum(d.monto_iva - d.monto_iva_no_recuperable) as dif
+      from declaraciones_f29 f join documentos d
+        on d.empresa_id = f.empresa_id and d.direccion = 'compra'
+       and date_trunc('month', d.fecha_emision) = f.periodo
+      where f.periodo = date_trunc('month', current_date) - interval '1 month'
+      group by f.c520`);
+    igual(Number(r.dif), 50000, "el mes pasado no cuadra por $50.000");
+  });
+});
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : "\nTodo bien");
 process.exit(fallas ? 1 : 0);

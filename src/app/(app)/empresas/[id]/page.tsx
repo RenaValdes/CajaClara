@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Aviso } from "@/components/aviso";
+import { AvisoF29 } from "@/components/aviso-f29";
 import { BarraVencido, Cifra } from "@/components/cifra";
 import { BarraAntiguedad, Variacion } from "@/components/indicadores-ui";
 import { Cargando, Encabezado } from "@/components/encabezado";
@@ -13,10 +14,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   documentosPendientes,
   empresaOError,
+  cuadreF29,
   indicadoresGestion,
   TRAMOS,
   totalesPorTramo,
 } from "@/lib/datos";
+import { alertaF29 } from "@/lib/cuadre-f29";
 import { formatearCLP, formatearCLPCorto } from "@/lib/dinero";
 import { fechaMedia, hoyChile, sumarDias } from "@/lib/fechas";
 import { createClient } from "@/lib/supabase/server";
@@ -38,7 +41,7 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
   const empresa = await empresaOError(id);
   const supabase = await createClient();
 
-  const [docs, { proyeccion: p, indicadores: k }, sugeridas, mes] = await Promise.all([
+  const [docs, { proyeccion: p, indicadores: k }, sugeridas, mes, cuadre] = await Promise.all([
     documentosPendientes(id),
     indicadoresGestion(id),
     supabase
@@ -47,7 +50,9 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
       .eq("empresa_id", id)
       .eq("estado", "sugerida"),
     supabase.rpc("resumen_movimientos", { p_empresa_id: id, p_desde: sumarDias(hoyChile(), -29) }),
+    cuadreF29(id),
   ]);
+  const f29 = alertaF29(cuadre.meses, cuadre.hoy);
 
   const cobrar = totalesPorTramo(docs.filter((d) => d.direccion === "venta"));
   const pagar = totalesPorTramo(docs.filter((d) => d.direccion === "compra"));
@@ -75,7 +80,7 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
         </Button>
       </Encabezado>
 
-      {(r.primeraSemanaNegativa !== null || !p.tieneSaldo || nSugeridas > 0) && (
+      {(r.primeraSemanaNegativa !== null || !p.tieneSaldo || nSugeridas > 0 || f29) && (
         <div className="flex flex-col gap-2">
           {r.primeraSemanaNegativa !== null && (
             <Aviso tono="peligro" href={`${base}/flujo`} accion="Ver flujo">
@@ -89,6 +94,7 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
               columna Saldo.
             </Aviso>
           )}
+          {f29 && <AvisoF29 alerta={f29} base={base} />}
           {nSugeridas > 0 && (
             <Aviso tono="info" href={`${base}/conciliacion`} accion="Revisar">
               Hay {nSugeridas} {nSugeridas === 1 ? "pago sugerido" : "pagos sugeridos"} esperando tu confirmación.

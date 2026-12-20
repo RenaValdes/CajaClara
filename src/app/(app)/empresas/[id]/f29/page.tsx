@@ -16,6 +16,7 @@ import { sumarDias } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
 
 import { FormularioF29 } from "./formulario-f29";
+import { ImportarF29 } from "./importar-f29";
 
 export const metadata: Metadata = { title: "Cuadre F29 · CajaClara" };
 
@@ -138,6 +139,19 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </CardHeader>
         <CardContent>
           <FormularioF29 empresaId={id} periodo={sugerido.slice(0, 7)} declaracion={null} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Importar varios meses</CardTitle>
+          <CardDescription>
+            Llena la plantilla con una fila por mes (período AAAA-MM y los montos de cada código) y súbela. Es una planilla de CajaClara, no
+            un archivo del SII.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ImportarF29 empresaId={id} />
         </CardContent>
       </Card>
 
