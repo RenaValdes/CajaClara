@@ -20,7 +20,7 @@ cuánta plata vas a tener en 90 días, en una sola pantalla.
 | **Conciliación** | "Buscar pagos" cruza la cartola con las facturas (monto exacto, folio, RUT, nombre y fecha) y propone pares; tú confirmas o rechazas. También se puede conciliar a mano y deshacer. |
 | **Flujo 90 días** | Saldo semana a semana (13 semanas): saldo de hoy + cobros esperados − pagos a proveedores − gastos fijos. Muestra siempre los supuestos. Aquí se ingresa el saldo del banco si la cartola no lo trae. |
 | **Gastos fijos** | Sueldos, arriendo, impuestos y otros, con frecuencia (mensual, quincenal, semanal, anual o única). |
-| **Cuadre F29** | Mes a mes, compara el F29 declarado (ingresado a mano) con el RCV cargado: débitos (502, 510, 538), créditos (520, 528, 537), IVA a pagar (89 − 77), las cuentas del propio formulario y el remanente arrastrado (504 vs 77 del mes anterior). Semáforo por mes, detalle por línea y causas típicas de cada diferencia. Tolerancia: $1.000 o 0,5%. No se conecta al SII. |
+| **Cuadre F29** | Mes a mes, compara el F29 declarado (ingresado a mano) con el RCV cargado: débitos (502, 510, 538), créditos (520, 528, 537), IVA a pagar (89 − 77), las cuentas del propio formulario y el remanente arrastrado (504 vs 77 del mes anterior). Semáforo por mes, detalle por línea y causas típicas de cada diferencia. Tolerancia: $1.000 o 0,5%. Se ingresa a mano o con una plantilla CSV propia (`public/ejemplos/f29-plantilla.csv`). Alerta en Inicio y Gestión si un mes no cuadra o falta el F29 recién vencido. No se conecta al SII. |
 | **Importar** | Cartola (CSV o .xlsx) y Registro de Compras y Ventas del SII (CSV), con archivos de ejemplo e historial. |
 
 ## Diseño
@@ -110,7 +110,8 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
    y deja al usuario demo como dueño.
 
 Si lo corres de nuevo no duplica nada. Si te saltaste el paso 5, el seed crea el
-usuario demo por ti.
+usuario demo por ti. Si ya lo habías cargado antes del cuadre F29, córrelo otra vez:
+agrega dos F29 de ejemplo (el antepasado cuadra; el del mes pasado no, por $50.000).
 
 ### 7. Correr la app
 

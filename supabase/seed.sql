@@ -196,3 +196,55 @@ begin
   end loop;
 end;
 $$;
+
+-- F29 de ejemplo (cuadre F29) ---------------------------------------------------
+-- Dos meses declarados: el antepasado cuadra con el RCV; el pasado no, porque
+-- se declararon $50.000 de más en IVA de compras (como si se hubiera colado una
+-- factura de activo fijo en el código 520). Bloque aparte para que, si los datos
+-- demo ya estaban cargados, al correr el seed de nuevo igual se agreguen.
+do $$
+declare
+  v_emp    constant uuid := 'e0000000-0000-4000-8000-000000000001';
+  v_pasado constant date := (date_trunc('month', current_date) - interval '1 month')::date;
+begin
+  if not exists (select 1 from public.empresas where id = v_emp) then
+    return;
+  end if;
+
+  with rcv as (
+    select
+      date_trunc('month', fecha_emision)::date as periodo,
+      sum(monto_iva) filter (where direccion = 'venta' and tipo_dte in (30, 33)) as iva_fact_emit,
+      sum(monto_iva) filter (where direccion = 'venta' and tipo_dte in (60, 61)) as iva_nc_emit,
+      sum(case when tipo_dte in (60, 61) then -monto_iva else monto_iva end)
+        filter (where direccion = 'venta') as debito,
+      sum(monto_iva - monto_iva_no_recuperable)
+        filter (where direccion = 'compra' and tipo_dte in (30, 33)) as iva_fact_rec,
+      sum(monto_iva - monto_iva_no_recuperable)
+        filter (where direccion = 'compra' and tipo_dte in (60, 61)) as iva_nc_rec,
+      sum(case when tipo_dte in (60, 61) then -1 else 1 end * (monto_iva - monto_iva_no_recuperable))
+        filter (where direccion = 'compra') as credito,
+      sum(case when tipo_dte in (60, 61) then -1 else 1 end * (monto_neto + monto_exento))
+        filter (where direccion = 'venta') as ventas
+    from public.documentos
+    where empresa_id = v_emp
+      and fecha_emision >= v_pasado - interval '1 month'
+      and fecha_emision < v_pasado + interval '1 month'
+    group by 1
+  ), base as (
+    select periodo,
+      coalesce(iva_fact_emit, 0) as c502, coalesce(iva_nc_emit, 0) as c510, coalesce(debito, 0) as c538,
+      coalesce(iva_fact_rec, 0) + case when periodo = v_pasado then 50000 else 0 end as c520,
+      coalesce(iva_nc_rec, 0) as c528,
+      coalesce(credito, 0) + case when periodo = v_pasado then 50000 else 0 end as c537,
+      coalesce(ventas, 0) as c563
+    from rcv
+  )
+  insert into public.declaraciones_f29
+    (empresa_id, periodo, c502, c510, c538, c520, c528, c504, c537, c089, c077, c563, origen)
+  select v_emp, periodo, c502, c510, c538, c520, c528, 0, c537,
+    greatest(c538 - c537, 0), greatest(c537 - c538, 0), greatest(c563, 0), 'manual'
+  from base
+  on conflict (empresa_id, periodo) do nothing;
+end;
+$$;
