@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { empresaOError, proyeccion } from "@/lib/datos";
 import { formatearCLP } from "@/lib/dinero";
 import { fechaCorta, fechaMedia } from "@/lib/fechas";
-import { DIAS_RIESGO, SUPUESTOS } from "@/lib/flujo";
+import { DIAS_RIESGO, SUPUESTO_PESIMISTA, SUPUESTOS } from "@/lib/flujo";
 import { cn } from "@/lib/utils";
 
 import { FormularioSaldo } from "./formulario-saldo";
@@ -72,7 +72,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           icono={<TrendingUp />}
           destacada
           tono={r.saldoFinal < 0 ? "negativo" : "normal"}
-          detalle={`Al ${fechaMedia(r.hasta)}`}
+          detalle={`Al ${fechaMedia(r.hasta)} · pesimista: ${formatearCLP(p.pesimista.saldoFinal)}`}
         />
       </div>
 
@@ -82,7 +82,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <CardDescription>Pasa el cursor (o usa las flechas del teclado) para ver los montos de cada semana.</CardDescription>
         </CardHeader>
         <CardContent>
-          <GraficoFlujo semanas={r.semanas} saldoInicial={r.saldoInicial} hoy={r.hoy} />
+          <GraficoFlujo semanas={r.semanas} pesimista={p.pesimista.semanas} saldoInicial={r.saldoInicial} hoy={r.hoy} />
         </CardContent>
       </Card>
 
@@ -112,13 +112,17 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                     </span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatearCLP(s.saldoInicial)}</TableCell>
-                  <TableCell className="text-right text-positivo tabular-nums ">
+                  <TableCell className="text-right tabular-nums">
                     {s.cobros ? formatearCLP(s.cobros) : "—"}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{s.pagos ? formatearCLP(-s.pagos) : "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{s.gastos ? formatearCLP(-s.gastos) : "—"}</TableCell>
+                  <TableCell className={cn("text-right tabular-nums", s.pagos > 0 && "text-negativo")}>
+                    {s.pagos ? formatearCLP(-s.pagos) : "—"}
+                  </TableCell>
+                  <TableCell className={cn("text-right tabular-nums", s.gastos > 0 && "text-negativo")}>
+                    {s.gastos ? formatearCLP(-s.gastos) : "—"}
+                  </TableCell>
                   <TableCell
-                    className={cn("text-right font-semibold tabular-nums", s.saldoFinal < 0 && "text-destructive")}
+                    className={cn("text-right font-semibold tabular-nums", s.saldoFinal < 0 && "text-negativo")}
                   >
                     {formatearCLP(s.saldoFinal)}
                   </TableCell>
@@ -126,13 +130,23 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
               ))}
             </TableBody>
             <TableFooter>
-              <TableRow>
+              <TableRow className="font-semibold">
                 <TableCell>Total 90 días</TableCell>
-                <TableCell className="text-right tabular-nums">{formatearCLP(r.saldoInicial)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatearCLP(r.totales.cobros)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatearCLP(-r.totales.pagos)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatearCLP(-r.totales.gastos)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatearCLP(r.saldoFinal)}</TableCell>
+                <TableCell className="text-right">{formatearCLP(r.saldoInicial)}</TableCell>
+                <TableCell className="text-right">{formatearCLP(r.totales.cobros)}</TableCell>
+                <TableCell className="text-right text-negativo">{formatearCLP(-r.totales.pagos)}</TableCell>
+                <TableCell className="text-right text-negativo">{formatearCLP(-r.totales.gastos)}</TableCell>
+                <TableCell className={cn("text-right", r.saldoFinal < 0 && "text-negativo")}>{formatearCLP(r.saldoFinal)}</TableCell>
+              </TableRow>
+              <TableRow className="text-muted-foreground">
+                <TableCell>Escenario pesimista</TableCell>
+                <TableCell className="text-right">{formatearCLP(p.pesimista.saldoInicial)}</TableCell>
+                <TableCell className="text-right">{formatearCLP(p.pesimista.totales.cobros)}</TableCell>
+                <TableCell className="text-right">{formatearCLP(-p.pesimista.totales.pagos)}</TableCell>
+                <TableCell className="text-right">{formatearCLP(-p.pesimista.totales.gastos)}</TableCell>
+                <TableCell className={cn("text-right font-semibold", p.pesimista.saldoFinal < 0 && "text-negativo")}>
+                  {formatearCLP(p.pesimista.saldoFinal)}
+                </TableCell>
               </TableRow>
             </TableFooter>
           </Table>
@@ -153,6 +167,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
               {SUPUESTOS.map((s) => (
                 <li key={s}>{s}</li>
               ))}
+              <li>{SUPUESTO_PESIMISTA}</li>
             </ul>
             <div className="grid gap-2 rounded-md border bg-background p-3 text-xs sm:grid-cols-2">
               <Linea

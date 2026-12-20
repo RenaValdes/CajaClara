@@ -2,6 +2,7 @@
 
 import {
   CalendarClock,
+  Gauge,
   GitCompare,
   HandCoins,
   LayoutDashboard,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 const SECCIONES = [
   { ruta: "", etiqueta: "Inicio", icono: LayoutDashboard },
+  { ruta: "/gestion", etiqueta: "Gestión", icono: Gauge },
   { ruta: "/cobrar", etiqueta: "Por cobrar", icono: HandCoins },
   { ruta: "/pagar", etiqueta: "Por pagar", icono: Receipt },
   { ruta: "/conciliacion", etiqueta: "Conciliación", icono: GitCompare },
