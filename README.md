@@ -14,6 +14,7 @@ cuánta plata vas a tener en 90 días, en una sola pantalla.
 | Pantalla | Qué muestra |
 | --- | --- |
 | **Inicio** | Te deben, debes, saldo en banco hoy y caja en 90 días; alertas (descalce, pagos por confirmar, falta saldo), gráfico del flujo y antigüedad. |
+| **Gestión** | Indicadores con variación vs los 30 días anteriores: días promedio de cobro (DSO), % de cartera vencida, liquidez inmediata, cobros y pagos del período y caja a 90 días (base y pesimista). Antigüedad en barra apilada y tablas comparativas. |
 | **Por cobrar** | Facturas de venta pendientes por tramo (al día, 1–30, 31–60, más de 60), resumen por cliente y plazo de pago editable. |
 | **Por pagar** | Lo mismo para facturas de compra y proveedores. |
 | **Conciliación** | "Buscar pagos" cruza la cartola con las facturas (monto exacto, folio, RUT, nombre y fecha) y propone pares; tú confirmas o rechazas. También se puede conciliar a mano y deshacer. |
