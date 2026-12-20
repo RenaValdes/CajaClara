@@ -398,3 +398,28 @@ export function leerPeriodo(texto: string): string | null {
   if (mes < 1 || mes > 12 || Number(m[1]) < 2000) return null;
   return `${m[1]}-${m[2]}-01`;
 }
+
+export type AlertaF29 =
+  | { tipo: "no_cuadra"; meses: CuadreMes[]; peor: CuadreMes }
+  | { tipo: "falta"; mes: CuadreMes };
+
+/**
+ * La alerta que va en Inicio y Gestión: meses del último año que no cuadran
+ * o, si todos cuadran, el F29 cuyo plazo venció hace poco y no está ingresado.
+ * Los meses antiguos sin F29 no alertan aquí (se ven en Cuadre F29).
+ */
+export function alertaF29(meses: CuadreMes[], hoy: string): AlertaF29 | null {
+  const haceUnAno = `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 7)}-01`;
+  const noCuadran = meses.filter((m) => m.estado === "no_cuadra" && m.periodo >= haceUnAno);
+  if (noCuadran.length > 0) {
+    const peor = noCuadran.reduce((a, b) => (Math.abs(b.diferenciaIva ?? 0) > Math.abs(a.diferenciaIva ?? 0) ? b : a));
+    return { tipo: "no_cuadra", meses: noCuadran, peor };
+  }
+  const reciente = meses.find((m) => m.estado === "sin_f29" && plazoDeclaracion(m.periodo) >= restarUnMes(hoy));
+  return reciente ? { tipo: "falta", mes: reciente } : null;
+}
+
+function restarUnMes(fecha: string): string {
+  const [a, m, d] = fecha.split("-").map(Number);
+  return m === 1 ? `${a - 1}-12-${String(d).padStart(2, "0")}` : `${a}-${String(m - 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}

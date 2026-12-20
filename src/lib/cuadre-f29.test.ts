@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  alertaF29,
   cuadrarMes,
   cuadrarPeriodos,
   leerPeriodo,
@@ -132,4 +133,15 @@ test("plazo y lectura de períodos", () => {
   assert.equal(leerPeriodo("2026-11-01"), "2026-11-01");
   assert.equal(leerPeriodo("2026-13"), null);
   assert.equal(leerPeriodo("nov"), null);
+});
+
+test("la alerta de Inicio prioriza meses que no cuadran y solo avisa F29 faltantes recientes", () => {
+  const malo = { ...f29Nov(), c502: 335_000, c538: 316_000, c089: 220_500 };
+  const a = alertaF29(cuadrarPeriodos(noviembre, [malo], "2026-12-28"), "2026-12-28");
+  assert.equal(a?.tipo, "no_cuadra");
+  // Noviembre sin F29 pasado el 20 de diciembre: avisa.
+  assert.equal(alertaF29(cuadrarPeriodos(noviembre, [], "2026-12-28"), "2026-12-28")?.tipo, "falta");
+  // Meses después, ya no aparece en Inicio (sigue en Cuadre F29).
+  assert.equal(alertaF29(cuadrarPeriodos(noviembre, [], "2027-03-01"), "2027-03-01"), null);
+  assert.equal(alertaF29(cuadrarPeriodos(noviembre, [f29Nov()], "2026-12-28"), "2026-12-28"), null);
 });
