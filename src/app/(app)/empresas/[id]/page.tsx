@@ -1,10 +1,11 @@
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, HandCoins, Landmark, Receipt, Scale, TrendingUp, Upload } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Gauge, HandCoins, Landmark, Receipt, Scale, TrendingUp, Upload } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { Aviso } from "@/components/aviso";
 import { BarraVencido, Cifra } from "@/components/cifra";
+import { BarraAntiguedad, Variacion } from "@/components/indicadores-ui";
 import { Cargando, Encabezado } from "@/components/encabezado";
 import { GraficoFlujo } from "@/components/grafico-flujo";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   documentosPendientes,
   empresaOError,
-  proyeccion,
+  indicadoresGestion,
   TRAMOS,
   totalesPorTramo,
 } from "@/lib/datos";
@@ -37,9 +38,9 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
   const empresa = await empresaOError(id);
   const supabase = await createClient();
 
-  const [docs, p, sugeridas, mes] = await Promise.all([
+  const [docs, { proyeccion: p, indicadores: k }, sugeridas, mes] = await Promise.all([
     documentosPendientes(id),
-    proyeccion(id),
+    indicadoresGestion(id),
     supabase
       .from("conciliaciones")
       .select("id", { count: "exact", head: true })
@@ -63,8 +64,8 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
         bajada={`Así está tu caja hoy, ${fechaMedia(p.hoy)}.`}
       >
         <Button asChild variant="outline">
-          <Link href={`${base}/flujo`}>
-            <TrendingUp /> Ver flujo 90 días
+          <Link href={`${base}/gestion`}>
+            <Gauge /> Indicadores de gestión
           </Link>
         </Button>
         <Button asChild>
@@ -97,13 +98,25 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Cifra titulo="Te deben" monto={cobrar.total} icono={<HandCoins />} acento="verde">
+        <Cifra
+          titulo="Te deben"
+          monto={cobrar.total}
+          icono={<HandCoins />}
+          acento="verde"
+          tendencia={{ valores: k.tendencia.porCobrar, etiqueta: "Por cobrar, últimas 12 semanas" }}
+        >
           <BarraVencido vencido={cobrar.vencido} total={cobrar.total} etiqueta="vencido" />
           <Link href={`${base}/cobrar`} className="mt-2 inline-block hover:underline">
             <span className="text-foreground font-medium">{formatearCLP(cobrar.vencido)}</span> vencido
           </Link>
         </Cifra>
-        <Cifra titulo="Debes" monto={pagar.total} icono={<Receipt />} acento="naranjo">
+        <Cifra
+          titulo="Debes"
+          monto={pagar.total}
+          icono={<Receipt />}
+          acento="naranjo"
+          tendencia={{ valores: k.tendencia.porPagar, etiqueta: "Por pagar, últimas 12 semanas" }}
+        >
           <BarraVencido vencido={pagar.vencido} total={pagar.total} etiqueta="vencido" />
           <Link href={`${base}/pagar`} className="mt-2 inline-block hover:underline">
             <span className="text-foreground font-medium">{formatearCLP(pagar.vencido)}</span> vencido
@@ -114,22 +127,27 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
           monto={p.tieneSaldo ? r.saldoInicial : null}
           icono={<Landmark />}
           acento="azul"
-          detalle={
-            p.tieneSaldo
-              ? `${p.cuentas.length} ${p.cuentas.length === 1 ? "cuenta bancaria" : "cuentas bancarias"}`
-              : "Sin saldo informado"
-          }
-        />
+          tendencia={k.tendencia.banco ? { valores: k.tendencia.banco, etiqueta: "Saldo en banco, últimas 12 semanas" } : null}
+        >
+          {p.tieneSaldo ? (
+            <Variacion actual={k.banco.actual} anterior={k.banco.anterior} formato="clp" mejorSi="sube" />
+          ) : (
+            "Sin saldo informado"
+          )}
+        </Cifra>
         <Cifra
           titulo="Caja en 90 días (estimada)"
           monto={r.saldoFinal}
           destacada
           tono={r.saldoFinal < 0 ? "negativo" : "normal"}
           icono={<TrendingUp />}
-          detalle={`Punto más bajo: ${formatearCLPCorto(r.saldoMinimo.monto)}${
-            r.saldoMinimo.semana > 0 ? ` en la semana ${r.saldoMinimo.semana}` : " (hoy)"
-          }`}
-        />
+        >
+          <Variacion actual={r.saldoFinal} anterior={r.saldoInicial} formato="clp" mejorSi="sube" contra="vs saldo de hoy" destacada />
+          <div className="mt-1">
+            Punto más bajo: {formatearCLPCorto(r.saldoMinimo.monto)}
+            {r.saldoMinimo.semana > 0 ? ` en la semana ${r.saldoMinimo.semana}` : " (hoy)"}
+          </div>
+        </Cifra>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-5">
@@ -137,7 +155,7 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
           <CardHeader className="flex flex-wrap items-start justify-between gap-2">
             <div className="space-y-1.5">
               <CardTitle>Flujo de caja proyectado</CardTitle>
-              <CardDescription>Saldo estimado al cierre de cada semana, próximos 90 días.</CardDescription>
+              <CardDescription>Barras: lo que entra y sale cada semana. Línea: saldo acumulado, próximos 90 días.</CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm" className="text-primary -mr-2">
               <Link href={`${base}/flujo`}>
@@ -155,7 +173,19 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
             <CardTitle>Antigüedad de lo que te deben</CardTitle>
             <CardDescription>Facturas de venta pendientes, por días de atraso.</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
+            {cobrar.total > 0 && (
+              <BarraAntiguedad
+                sinLeyenda
+                total={cobrar.total}
+                tramos={TRAMOS.map((tr) => ({
+                  etiqueta: tr.etiqueta,
+                  monto: cobrar.porTramo[tr.id].monto,
+                  montoTexto: formatearCLPCorto(cobrar.porTramo[tr.id].monto),
+                  cantidad: cobrar.porTramo[tr.id].cantidad,
+                }))}
+              />
+            )}
             {cobrar.total === 0 ? (
               <Vacio icono={HandCoins} titulo="No hay facturas por cobrar">
                 Importa el Registro de Ventas del SII para verlas aquí.
@@ -163,9 +193,8 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
             ) : (
               TRAMOS.map((t, i) => {
                 const v = cobrar.porTramo[t.id];
-                const pct = cobrar.total > 0 ? (v.monto / cobrar.total) * 100 : 0;
                 return (
-                  <Link key={t.id} href={`${base}/cobrar?tramo=${t.id}`} className="group block">
+                  <Link key={t.id} href={`${base}/cobrar?tramo=${t.id}`} className="group hover:bg-muted/50 -mx-2 block rounded-md px-2 py-1.5">
                     <div className="flex items-baseline justify-between gap-2 text-sm">
                       <span className="flex items-center gap-2 group-hover:underline">
                         <span className={cn("size-2 rounded-full", COLOR_TRAMO[i])} aria-hidden="true" />
@@ -175,9 +204,6 @@ async function Panel({ params }: { params: Promise<{ id: string }> }) {
                         </span>
                       </span>
                       <span className="cifras font-medium">{formatearCLP(v.monto)}</span>
-                    </div>
-                    <div className="bg-muted mt-1.5 h-2 overflow-hidden rounded-full">
-                      <div className={cn("h-full rounded-full", COLOR_TRAMO[i])} style={{ width: `${pct}%` }} />
                     </div>
                   </Link>
                 );

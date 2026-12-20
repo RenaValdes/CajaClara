@@ -65,6 +65,13 @@ export const SUPUESTOS = [
   "Las notas de crédito y los pagos parciales ya están descontados del saldo de cada factura. No se suman ventas ni compras futuras que aún no tienen factura.",
 ];
 
+/** Escenario pesimista: los clientes pagan 30 días tarde y no se cuenta lo vencido hace más de 30 días. */
+export const ESCENARIO_PESIMISTA = { atrasoCobrosDias: 30, diasRiesgo: 30 } as const;
+
+export const SUPUESTO_PESIMISTA = `Escenario pesimista: cada cliente paga ${ESCENARIO_PESIMISTA.atrasoCobrosDias} días después del vencimiento y no se cuentan las facturas con más de ${ESCENARIO_PESIMISTA.diasRiesgo} días de atraso. Pagos a proveedores y gastos fijos, iguales.`;
+
+export type Escenario = { atrasoCobrosDias: number; diasRiesgo: number };
+
 // --- Fechas como texto AAAA-MM-DD, siempre en UTC para no depender del huso ---
 
 export function sumarDias(iso: string, n: number): string {
@@ -122,8 +129,11 @@ export function proyectarFlujo(entrada: {
   saldoInicial: number;
   documentos: DocumentoPendiente[];
   gastos: GastoFijo[];
+  /** Por defecto, el escenario base: pagan al vencimiento y se excluye lo vencido hace más de 60 días. */
+  escenario?: Escenario;
 }): Proyeccion {
   const { hoy, saldoInicial } = entrada;
+  const { atrasoCobrosDias, diasRiesgo } = entrada.escenario ?? { atrasoCobrosDias: 0, diasRiesgo: DIAS_RIESGO };
   const hasta = sumarDias(hoy, SEMANAS * 7 - 1);
   const semanaDe = (fecha: string) => Math.floor(diasEntre(hoy, fecha) / 7); // 0..12
 
@@ -144,12 +154,13 @@ export function proyectarFlujo(entrada: {
 
   for (const d of entrada.documentos) {
     if (d.saldo <= 0) continue;
-    if (d.direccion === "venta" && d.dias_vencido > DIAS_RIESGO) {
+    if (d.direccion === "venta" && d.dias_vencido > diasRiesgo) {
       cobrosEnRiesgo.monto += d.saldo;
       cobrosEnRiesgo.documentos++;
       continue;
     }
-    const fecha = d.vencimiento < hoy ? hoy : d.vencimiento;
+    const esperado = d.direccion === "venta" ? sumarDias(d.vencimiento, atrasoCobrosDias) : d.vencimiento;
+    const fecha = esperado < hoy ? hoy : esperado;
     if (fecha > hasta) {
       if (d.direccion === "venta") cobrosFueraDeHorizonte += d.saldo;
       else pagosFueraDeHorizonte += d.saldo;

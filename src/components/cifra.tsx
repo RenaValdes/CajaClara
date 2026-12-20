@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Sparkline } from "@/components/indicadores-ui";
 import { formatearCLP } from "@/lib/dinero";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,8 @@ export function Cifra({
   icono,
   acento = "gris",
   destacada = false,
+  tendencia,
+  valor,
   children,
 }: {
   titulo: string;
@@ -31,6 +34,10 @@ export function Cifra({
   icono?: ReactNode;
   acento?: keyof typeof ACENTOS;
   destacada?: boolean;
+  /** Mini tendencia de 12 semanas, a la derecha del monto. */
+  tendencia?: { valores: number[]; etiqueta: string } | null;
+  /** Para indicadores que no son montos (días, %, veces): reemplaza al monto. */
+  valor?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -56,15 +63,18 @@ export function Cifra({
         <span className={cn("text-sm font-medium", destacada ? "text-white/80" : "text-muted-foreground")}>
           {titulo}
         </span>
+        {tendencia && (
+          <Sparkline valores={tendencia.valores} etiqueta={tendencia.etiqueta} destacada={destacada} className="ml-auto" />
+        )}
       </div>
       <div
-        className={cn(
-          "text-[1.75rem] leading-none font-semibold tracking-tight",
-          tono === "negativo" && (destacada ? "text-red-300" : "text-negativo"),
-          tono === "atencion" && !destacada && "text-atencion",
-        )}
-      >
-        {monto === null ? "—" : formatearCLP(monto)}
+          className={cn(
+            "text-[1.75rem] leading-none font-semibold tracking-tight",
+            tono === "negativo" && (destacada ? "text-red-300" : "text-negativo"),
+            tono === "atencion" && !destacada && "text-atencion",
+          )}
+        >
+          {valor ?? (monto === null ? "—" : formatearCLP(monto))}
       </div>
       {(detalle || children) && (
         <div className={cn("text-xs", destacada ? "text-white/70" : "text-muted-foreground")}>

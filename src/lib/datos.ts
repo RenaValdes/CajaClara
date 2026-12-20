@@ -3,8 +3,9 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { hoyChile } from "@/lib/fechas";
-import { proyectarFlujo, type Frecuencia, type GastoFijo } from "@/lib/flujo";
+import { hoyChile, sumarDias } from "@/lib/fechas";
+import { ESCENARIO_PESIMISTA, proyectarFlujo, type Frecuencia, type GastoFijo } from "@/lib/flujo";
+import { calcularIndicadores } from "@/lib/indicadores";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -101,6 +102,19 @@ export const gastosFijos = cache(async (empresaId: string) => {
   return (data ?? []).map((g) => ({ ...g, frecuencia: g.frecuencia as Frecuencia })) as GastoFijoFila[];
 });
 
+/** Lee todas las filas, de a 1.000 (el máximo que entrega Supabase por consulta). */
+async function todas<T>(
+  pagina: (desde: number, hasta: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<T[]> {
+  const filas: T[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await pagina(desde, desde + 999);
+    if (error) throw new Error("No pudimos leer los datos de gestión.");
+    filas.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) return filas;
+  }
+}
+
 export const proyeccion = cache(async (empresaId: string) => {
   const [docs, ctas, gastos] = await Promise.all([
     documentosPendientes(empresaId),
@@ -110,22 +124,87 @@ export const proyeccion = cache(async (empresaId: string) => {
   const conSaldo = ctas.filter((c) => c.saldo_hoy !== null);
   const saldoHoy = conSaldo.reduce((t, c) => t + Number(c.saldo_hoy), 0);
   const hoy = hoyChile();
+  const entrada = {
+    hoy,
+    saldoInicial: saldoHoy,
+    documentos: docs.map((d) => ({
+      direccion: d.direccion,
+      saldo: Number(d.saldo),
+      vencimiento: d.vencimiento,
+      dias_vencido: d.dias_vencido,
+    })),
+    gastos: gastos.map((g) => ({ ...g, monto: Number(g.monto) })),
+  };
 
   return {
     hoy,
     cuentas: ctas,
     cuentasSinSaldo: ctas.filter((c) => c.saldo_hoy === null),
     tieneSaldo: conSaldo.length > 0,
-    resultado: proyectarFlujo({
-      hoy,
-      saldoInicial: saldoHoy,
-      documentos: docs.map((d) => ({
+    resultado: proyectarFlujo(entrada),
+    pesimista: proyectarFlujo({ ...entrada, escenario: ESCENARIO_PESIMISTA }),
+  };
+});
+
+/**
+ * Indicadores de gestión: todas las facturas (pagadas o no), los pagos
+ * confirmados con la fecha del movimiento del banco, y la cartola.
+ */
+export const indicadoresGestion = cache(async (empresaId: string) => {
+  const supabase = await createClient();
+  const p = await proyeccion(empresaId);
+  // Lo más antiguo que miran los indicadores: 90 días de ventas antes del corte de hace 30 días.
+  const desde = sumarDias(p.hoy, -130);
+  const [docs, concs, movs] = await Promise.all([
+    todas<{ id: string; direccion: "venta" | "compra"; fecha_emision: string; vencimiento: string; total_con_signo: number }>(
+      (a, b) =>
+        supabase
+          .from("documentos_con_saldo")
+          .select("id, direccion, fecha_emision, vencimiento, total_con_signo")
+          .eq("empresa_id", empresaId)
+          .order("id")
+          .range(a, b),
+    ),
+    todas<{ documento_id: string; movimiento_id: string; monto_aplicado: number }>((a, b) =>
+      supabase
+        .from("conciliaciones")
+        .select("documento_id, movimiento_id, monto_aplicado")
+        .eq("empresa_id", empresaId)
+        .eq("estado", "confirmada")
+        .order("id")
+        .range(a, b),
+    ),
+    todas<{ id: string; fecha: string; monto: number }>((a, b) =>
+      supabase
+        .from("movimientos_bancarios")
+        .select("id, fecha, monto")
+        .eq("empresa_id", empresaId)
+        .gte("fecha", desde)
+        .order("id")
+        .range(a, b),
+    ),
+  ]);
+
+  const fechaMov = new Map(movs.map((m) => [m.id, m.fecha]));
+  return {
+    proyeccion: p,
+    indicadores: calcularIndicadores({
+      hoy: p.hoy,
+      saldoHoy: p.tieneSaldo ? p.resultado.saldoInicial : null,
+      docs: docs.map((d) => ({
+        id: d.id,
         direccion: d.direccion,
-        saldo: Number(d.saldo),
+        fecha_emision: d.fecha_emision,
         vencimiento: d.vencimiento,
-        dias_vencido: d.dias_vencido,
+        total: Number(d.total_con_signo),
       })),
-      gastos: gastos.map((g) => ({ ...g, monto: Number(g.monto) })),
+      // Pagos con movimiento anterior a la ventana ya estaban hechos en ambos cortes.
+      pagos: concs.map((c) => ({
+          documento_id: c.documento_id,
+          fecha: fechaMov.get(c.movimiento_id) ?? "0000-01-01",
+          monto: Number(c.monto_aplicado),
+        })),
+      movs: movs.map((m) => ({ fecha: m.fecha, monto: Number(m.monto) })),
     }),
   };
 });
