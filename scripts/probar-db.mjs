@@ -494,5 +494,16 @@ await prueba("el seed trae dos F29 de ejemplo y correrlo otra vez no los duplica
   });
 });
 
+await prueba("el seed se puede correr otra vez aunque le hayan cambiado el correo al usuario demo", async () => {
+  await db.exec("begin");
+  try {
+    await db.query(`update auth.users set email = 'otro-correo@cajaclara.test' where id = $1`, [DEMO]);
+    await db.exec(readFileSync(join(raiz, "supabase/seed.sql"), "utf8"));
+    igual(Number((await uno(`select count(*) n from auth.users where id = $1`, [DEMO])).n), 1, "usuario demo");
+  } finally {
+    await db.exec("rollback");
+  }
+});
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : "\nTodo bien");
 process.exit(fallas ? 1 : 0);

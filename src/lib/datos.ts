@@ -238,27 +238,36 @@ function declaracionDesdeFila(f: Record<string, unknown>): DeclaracionF29 {
  */
 export const cuadreF29 = cache(async (empresaId: string) => {
   const supabase = await createClient();
-  const [docs, decl] = await Promise.all([
-    todas<DocumentoIva>((a, b) =>
-      supabase
-        .from("documentos")
-        .select("direccion, tipo_dte, fecha_emision, monto_neto, monto_exento, monto_iva, monto_iva_no_recuperable")
-        .eq("empresa_id", empresaId)
-        .order("id")
-        .range(a, b),
-    ),
-    todas<Record<string, unknown>>((a, b) =>
-      supabase
-        .from("declaraciones_f29")
-        .select(CAMPOS_DECLARACION)
-        .eq("empresa_id", empresaId)
-        .order("periodo")
-        .range(a, b),
-    ),
-  ]);
   const hoy = hoyChile();
+  let docs: DocumentoIva[];
+  let decl: Record<string, unknown>[];
+  try {
+    [docs, decl] = await Promise.all([
+      todas<DocumentoIva>((a, b) =>
+        supabase
+          .from("documentos")
+          .select("direccion, tipo_dte, fecha_emision, monto_neto, monto_exento, monto_iva, monto_iva_no_recuperable")
+          .eq("empresa_id", empresaId)
+          .order("id")
+          .range(a, b),
+      ),
+      todas<Record<string, unknown>>((a, b) =>
+        supabase
+          .from("declaraciones_f29")
+          .select(CAMPOS_DECLARACION)
+          .eq("empresa_id", empresaId)
+          .order("periodo")
+          .range(a, b),
+      ),
+    ]);
+  } catch {
+    // Lo más común: la base todavía no tiene la migración del F29 (falta `supabase db push`).
+    // El cuadre no debe botar Inicio ni Gestión: se informa solo en su pantalla.
+    return { hoy, disponible: false as const, meses: [] };
+  }
   return {
     hoy,
+    disponible: true as const,
     meses: cuadrarPeriodos(
       docs.map((d) => ({
         direccion: d.direccion,

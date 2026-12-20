@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import { eliminarF29 } from "@/acciones/f29";
 import { Aviso } from "@/components/aviso";
+import { AvisoF29SinBase } from "@/components/aviso-f29-sin-base";
 import { Cargando, Encabezado } from "@/components/encabezado";
 import { EstadoF29, TEXTO_ESTADO } from "@/components/estado-f29";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,15 @@ async function Contenido({ params }: { params: Promise<{ id: string; periodo: st
   const periodo = leerPeriodo(texto);
   if (!periodo) notFound();
   await empresaOError(id);
-  const { hoy, meses } = await cuadreF29(id);
+  const { hoy, meses, disponible } = await cuadreF29(id);
+  if (!disponible) {
+    return (
+      <>
+        <Encabezado titulo="Cuadre F29" />
+        <AvisoF29SinBase />
+      </>
+    );
+  }
   const mes = meses.find((m) => m.periodo === periodo) ?? cuadrarMes(periodo, null, null, null, hoy);
   const f = mes.declaracion;
   const descuadres = mes.lineas.filter((l) => l.estado === "no_cuadra");
