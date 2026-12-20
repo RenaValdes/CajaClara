@@ -20,7 +20,9 @@ do $$
 declare
   v_id uuid := 'd0000000-0000-4000-8000-000000000001';
 begin
-  if exists (select 1 from auth.users where email = 'demo@cajaclara.test') then
+  -- Se busca por id y por correo: si alguien le cambió el correo al usuario demo,
+  -- igual se reconoce y el seed se puede correr otra vez sin error.
+  if exists (select 1 from auth.users where id = v_id or lower(email) = 'demo@cajaclara.test') then
     raise notice 'El usuario demo ya existe: se reutiliza.';
     return;
   end if;
@@ -66,7 +68,10 @@ declare
   v_tipo     smallint;
   i          integer;
 begin
-  select id into v_user from auth.users where email = 'demo@cajaclara.test';
+  select id into v_user from auth.users
+  where lower(email) = 'demo@cajaclara.test' or id = 'd0000000-0000-4000-8000-000000000001'
+  order by (lower(email) = 'demo@cajaclara.test') desc
+  limit 1;
 
   -- Correr el seed dos veces no duplica nada.
   if exists (select 1 from public.empresas where id = v_emp) then
@@ -208,6 +213,10 @@ declare
   v_pasado constant date := (date_trunc('month', current_date) - interval '1 month')::date;
 begin
   if not exists (select 1 from public.empresas where id = v_emp) then
+    return;
+  end if;
+  if to_regclass('public.declaraciones_f29') is null then
+    raise notice 'Falta la migración del cuadre F29: corre "npx supabase db push" y vuelve a correr este archivo.';
     return;
   end if;
 

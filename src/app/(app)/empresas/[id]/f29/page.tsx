@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Aviso } from "@/components/aviso";
+import { AvisoF29SinBase } from "@/components/aviso-f29-sin-base";
 import { Cargando, Encabezado } from "@/components/encabezado";
 import { EstadoF29 } from "@/components/estado-f29";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,7 +38,15 @@ const mesCorto = (periodo: string) => {
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await empresaOError(id);
-  const { hoy, meses } = await cuadreF29(id);
+  const { hoy, meses, disponible } = await cuadreF29(id);
+  if (!disponible) {
+    return (
+      <>
+        <Encabezado titulo="Cuadre F29" />
+        <AvisoF29SinBase />
+      </>
+    );
+  }
 
   const noCuadran = meses.filter((m) => m.estado === "no_cuadra");
   const faltan = meses.filter((m) => m.estado === "sin_f29");
