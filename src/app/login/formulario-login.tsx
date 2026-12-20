@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,12 +23,15 @@ export function FormularioLogin() {
   const pendiente = esEntrar ? entrando : creando;
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>{esEntrar ? "Entrar a CajaClara" : "Crear cuenta"}</CardTitle>
-        <CardDescription>Con tu correo y una contraseña.</CardDescription>
+    <Card className="w-full max-w-sm gap-6 py-8 shadow-lg">
+      <CardHeader className="px-8">
+        <Logo className="mb-4 lg:hidden" />
+        <CardTitle className="text-xl">{esEntrar ? "Entrar a CajaClara" : "Crear cuenta"}</CardTitle>
+        <CardDescription>
+          {esEntrar ? "Usa tu correo y tu contraseña." : "Solo necesitas un correo y una contraseña de 8 caracteres o más."}
+        </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-8">
         <form action={esEntrar ? accionEntrar : accionCrear} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Correo</Label>
@@ -50,8 +54,8 @@ export function FormularioLogin() {
             </p>
           )}
           {estado.aviso && <p className="text-sm">{estado.aviso}</p>}
-          <Button type="submit" disabled={pendiente}>
-            {esEntrar ? "Entrar" : "Crear cuenta"}
+          <Button type="submit" disabled={pendiente} size="lg">
+            {pendiente ? "Un momento…" : esEntrar ? "Entrar" : "Crear cuenta"}
           </Button>
           <Button
             type="button"

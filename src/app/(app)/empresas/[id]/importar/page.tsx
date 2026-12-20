@@ -1,6 +1,7 @@
-import { Download, FileSpreadsheet, Landmark } from "lucide-react";
+import { Download, FileSpreadsheet, FileUp, Landmark } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Vacio as VacioEstado } from "@/components/vacio";
 
 import { Cargando, Encabezado } from "@/components/encabezado";
 import { Badge } from "@/components/ui/badge";
@@ -110,7 +111,10 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </CardHeader>
         <CardContent>
           {!historial || historial.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Aún no has importado archivos.</p>
+            <VacioEstado icono={FileUp} titulo="Aún no has importado archivos">
+              Sube la cartola del banco y el Registro de Compras y Ventas del SII. Puedes probar con los archivos de
+              ejemplo.
+            </VacioEstado>
           ) : (
             <Table>
               <TableHeader>

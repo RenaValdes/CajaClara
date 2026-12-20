@@ -1,6 +1,7 @@
-import { ArrowLeftRight, Check, Undo2, X } from "lucide-react";
+import { ArrowLeftRight, Check, CircleCheck, SearchCheck, Undo2, X } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Vacio as VacioEstado } from "@/components/vacio";
 
 import { confirmar, deshacer, rechazar } from "@/acciones/conciliacion";
 import { Cargando, Encabezado } from "@/components/encabezado";
@@ -124,9 +125,9 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {sugeridas.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              No hay sugerencias pendientes. Importa una cartola y presiona &quot;Buscar pagos en la cartola&quot;.
-            </p>
+            <VacioEstado icono={SearchCheck} titulo="No hay sugerencias pendientes">
+              Importa una cartola y presiona &quot;Buscar pagos en la cartola&quot; para cruzarla con tus facturas.
+            </VacioEstado>
           ) : (
             sugeridas.map((s) => {
               const d = docs.get(s.documento_id);
@@ -149,8 +150,8 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                     <div className="truncate font-medium">{m.descripcion || "(sin glosa)"}</div>
                     <div
                       className={cn(
-                        "font-mono text-sm tabular-nums",
-                        Number(m.monto) > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-destructive",
+                        "text-sm tabular-nums",
+                        Number(m.monto) > 0 ? "text-positivo " : "text-destructive",
                       )}
                     >
                       {formatearCLP(Number(m.monto))}
@@ -162,7 +163,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                       {nombreTipoDte(d.tipo_dte)} N° {d.folio} · {d.direccion === "venta" ? "venta" : "compra"}
                     </div>
                     <div className="truncate font-medium">{d.razon_social}</div>
-                    <div className="font-mono text-sm tabular-nums">
+                    <div className="text-sm tabular-nums">
                       Aplica {formatearCLP(Number(s.monto_aplicado))}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -229,7 +230,10 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </CardHeader>
         <CardContent>
           {confirmadas.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Aún no hay pagos confirmados.</p>
+            <VacioEstado icono={CircleCheck} titulo="Aún no hay pagos confirmados">
+              Cuando confirmes una sugerencia o concilies a mano, el pago aparece aquí y la factura deja de estar
+              pendiente.
+            </VacioEstado>
           ) : (
             <Table>
               <TableHeader>
@@ -253,7 +257,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                       <TableCell className="max-w-64 truncate">
                         {d ? `N° ${d.folio} · ${d.razon_social}` : "—"}
                       </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
+                      <TableCell className="text-right tabular-nums">
                         {formatearCLP(Number(c.monto_aplicado))}
                       </TableCell>
                       <TableCell>

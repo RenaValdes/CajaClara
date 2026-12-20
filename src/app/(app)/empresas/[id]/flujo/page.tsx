@@ -1,7 +1,8 @@
-import { Info, TriangleAlert } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CalendarClock, Info, Landmark, TrendingUp } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { Aviso } from "@/components/aviso";
 import { Cifra } from "@/components/cifra";
 import { Cargando, Encabezado } from "@/components/encabezado";
 import { GraficoFlujo } from "@/components/grafico-flujo";
@@ -40,40 +41,48 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       />
 
       {negativa !== null ? (
-        <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          <span>
-            <strong>Alerta de descalce:</strong> con estos supuestos la caja queda en negativo en la semana {negativa} (
-            {fechaMedia(r.semanas[negativa - 1].inicio)} al {fechaMedia(r.semanas[negativa - 1].fin)}). Punto más bajo:{" "}
-            {formatearCLP(r.saldoMinimo.monto)} en la semana {r.saldoMinimo.semana}.
-          </span>
-        </div>
+        <Aviso tono="peligro">
+          <strong>Alerta de descalce:</strong> con estos supuestos la caja queda en negativo en la semana {negativa} (
+          {fechaMedia(r.semanas[negativa - 1].inicio)} al {fechaMedia(r.semanas[negativa - 1].fin)}). Punto más bajo:{" "}
+          {formatearCLP(r.saldoMinimo.monto)} en la semana {r.saldoMinimo.semana}.
+        </Aviso>
       ) : (
-        <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          <span>
-            Con estos supuestos la caja se mantiene positiva los próximos 90 días. Punto más bajo:{" "}
-            {formatearCLP(r.saldoMinimo.monto)}
-            {r.saldoMinimo.semana > 0 ? ` en la semana ${r.saldoMinimo.semana}` : " (hoy)"}.
-          </span>
-        </div>
+        <Aviso tono="bien">
+          Con estos supuestos la caja se mantiene positiva los próximos 90 días. Punto más bajo:{" "}
+          {formatearCLP(r.saldoMinimo.monto)}
+          {r.saldoMinimo.semana > 0 ? ` en la semana ${r.saldoMinimo.semana}` : " (hoy)"}.
+        </Aviso>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Cifra titulo="Saldo hoy" monto={r.saldoInicial} detalle={p.tieneSaldo ? "En tus cuentas" : "Sin saldo informado"} tono={p.tieneSaldo ? "normal" : "atencion"} />
-        <Cifra titulo="+ Cobros esperados" monto={r.totales.cobros} tono="positivo" />
-        <Cifra titulo="− Proveedores" monto={r.totales.pagos} tono="negativo" />
-        <Cifra titulo="− Gastos fijos" monto={r.totales.gastos} tono="negativo" />
-        <Cifra titulo="= Saldo en 90 días" monto={r.saldoFinal} tono={r.saldoFinal < 0 ? "negativo" : "positivo"} />
+        <Cifra
+          titulo="Saldo hoy"
+          monto={r.saldoInicial}
+          icono={<Landmark />}
+          acento="azul"
+          detalle={p.tieneSaldo ? "En tus cuentas" : "Sin saldo informado"}
+          tono={p.tieneSaldo ? "normal" : "atencion"}
+        />
+        <Cifra titulo="+ Cobros esperados" monto={r.totales.cobros} icono={<ArrowDownLeft />} acento="verde" detalle="De tus clientes" />
+        <Cifra titulo="− Proveedores" monto={r.totales.pagos} icono={<ArrowUpRight />} acento="naranjo" detalle="Facturas de compra" />
+        <Cifra titulo="− Gastos fijos" monto={r.totales.gastos} icono={<CalendarClock />} acento="naranjo" detalle="Sueldos, arriendo, impuestos" />
+        <Cifra
+          titulo="= Saldo en 90 días"
+          monto={r.saldoFinal}
+          icono={<TrendingUp />}
+          destacada
+          tono={r.saldoFinal < 0 ? "negativo" : "normal"}
+          detalle={`Al ${fechaMedia(r.hasta)}`}
+        />
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>Semana a semana</CardTitle>
-          <CardDescription>Pasa el cursor sobre los puntos y las barras para ver los montos.</CardDescription>
+          <CardDescription>Pasa el cursor (o usa las flechas del teclado) para ver los montos de cada semana.</CardDescription>
         </CardHeader>
         <CardContent>
-          <GraficoFlujo semanas={r.semanas} saldoInicial={r.saldoInicial} />
+          <GraficoFlujo semanas={r.semanas} saldoInicial={r.saldoInicial} hoy={r.hoy} />
         </CardContent>
       </Card>
 
@@ -95,21 +104,21 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
             </TableHeader>
             <TableBody>
               {r.semanas.map((s) => (
-                <TableRow key={s.numero} className={cn(s.saldoFinal < 0 && "bg-red-50/60 dark:bg-red-950/30")}>
+                <TableRow key={s.numero} className={cn(s.saldoFinal < 0 && "bg-red-50/70 dark:bg-red-950/30")}>
                   <TableCell>
                     <span className="font-medium">{s.numero}</span>{" "}
                     <span className="text-muted-foreground text-xs">
                       {fechaCorta(s.inicio)} – {fechaCorta(s.fin)}
                     </span>
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{formatearCLP(s.saldoInicial)}</TableCell>
-                  <TableCell className="text-right font-mono text-emerald-700 tabular-nums dark:text-emerald-400">
+                  <TableCell className="text-right tabular-nums">{formatearCLP(s.saldoInicial)}</TableCell>
+                  <TableCell className="text-right text-positivo tabular-nums ">
                     {s.cobros ? formatearCLP(s.cobros) : "—"}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{s.pagos ? formatearCLP(-s.pagos) : "—"}</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{s.gastos ? formatearCLP(-s.gastos) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{s.pagos ? formatearCLP(-s.pagos) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{s.gastos ? formatearCLP(-s.gastos) : "—"}</TableCell>
                   <TableCell
-                    className={cn("text-right font-mono font-semibold tabular-nums", s.saldoFinal < 0 && "text-destructive")}
+                    className={cn("text-right font-semibold tabular-nums", s.saldoFinal < 0 && "text-destructive")}
                   >
                     {formatearCLP(s.saldoFinal)}
                   </TableCell>
@@ -119,11 +128,11 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
             <TableFooter>
               <TableRow>
                 <TableCell>Total 90 días</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{formatearCLP(r.saldoInicial)}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{formatearCLP(r.totales.cobros)}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{formatearCLP(-r.totales.pagos)}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{formatearCLP(-r.totales.gastos)}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{formatearCLP(r.saldoFinal)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatearCLP(r.saldoInicial)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatearCLP(r.totales.cobros)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatearCLP(-r.totales.pagos)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatearCLP(-r.totales.gastos)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatearCLP(r.saldoFinal)}</TableCell>
               </TableRow>
             </TableFooter>
           </Table>
@@ -194,7 +203,7 @@ function Linea({ titulo, valor }: { titulo: string; valor: string }) {
   return (
     <div>
       <div className="text-muted-foreground">{titulo}</div>
-      <div className="font-mono font-medium">{valor}</div>
+      <div className="font-medium">{valor}</div>
     </div>
   );
 }
