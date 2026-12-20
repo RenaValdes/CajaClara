@@ -3,6 +3,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { cuadrarPeriodos, type DeclaracionF29, type DocumentoIva } from "@/lib/cuadre-f29";
 import { hoyChile, sumarDias } from "@/lib/fechas";
 import { ESCENARIO_PESIMISTA, proyectarFlujo, type Frecuencia, type GastoFijo } from "@/lib/flujo";
 import { calcularIndicadores } from "@/lib/indicadores";
@@ -109,7 +110,7 @@ async function todas<T>(
   const filas: T[] = [];
   for (let desde = 0; ; desde += 1000) {
     const { data, error } = await pagina(desde, desde + 999);
-    if (error) throw new Error("No pudimos leer los datos de gestión.");
+    if (error) throw new Error("No pudimos leer los datos.");
     filas.push(...((data ?? []) as T[]));
     if (!data || data.length < 1000) return filas;
   }
@@ -206,6 +207,71 @@ export const indicadoresGestion = cache(async (empresaId: string) => {
         })),
       movs: movs.map((m) => ({ fecha: m.fecha, monto: Number(m.monto) })),
     }),
+  };
+});
+
+const CAMPOS_DECLARACION =
+  "periodo, c502, c510, c538, c520, c528, c504, c537, c089, c077, c563, c142";
+
+/** Convierte los bigint que llegan como texto o número a number. */
+function declaracionDesdeFila(f: Record<string, unknown>): DeclaracionF29 {
+  const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    periodo: String(f.periodo),
+    c502: n(f.c502) ?? 0,
+    c510: n(f.c510) ?? 0,
+    c538: n(f.c538) ?? 0,
+    c520: n(f.c520) ?? 0,
+    c528: n(f.c528) ?? 0,
+    c504: n(f.c504) ?? 0,
+    c537: n(f.c537) ?? 0,
+    c089: n(f.c089) ?? 0,
+    c077: n(f.c077) ?? 0,
+    c563: n(f.c563),
+    c142: n(f.c142),
+  };
+}
+
+/**
+ * Cuadre del F29: todos los documentos del RCV (pagados o no) con sus montos
+ * de IVA, y las declaraciones ingresadas, mes a mes.
+ */
+export const cuadreF29 = cache(async (empresaId: string) => {
+  const supabase = await createClient();
+  const [docs, decl] = await Promise.all([
+    todas<DocumentoIva>((a, b) =>
+      supabase
+        .from("documentos")
+        .select("direccion, tipo_dte, fecha_emision, monto_neto, monto_exento, monto_iva, monto_iva_no_recuperable")
+        .eq("empresa_id", empresaId)
+        .order("id")
+        .range(a, b),
+    ),
+    todas<Record<string, unknown>>((a, b) =>
+      supabase
+        .from("declaraciones_f29")
+        .select(CAMPOS_DECLARACION)
+        .eq("empresa_id", empresaId)
+        .order("periodo")
+        .range(a, b),
+    ),
+  ]);
+  const hoy = hoyChile();
+  return {
+    hoy,
+    meses: cuadrarPeriodos(
+      docs.map((d) => ({
+        direccion: d.direccion,
+        tipo_dte: Number(d.tipo_dte),
+        fecha_emision: d.fecha_emision,
+        monto_neto: Number(d.monto_neto),
+        monto_exento: Number(d.monto_exento),
+        monto_iva: Number(d.monto_iva),
+        monto_iva_no_recuperable: Number(d.monto_iva_no_recuperable),
+      })),
+      decl.map(declaracionDesdeFila),
+      hoy,
+    ),
   };
 });
 
